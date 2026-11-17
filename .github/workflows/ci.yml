@@ -57,6 +57,9 @@ jobs:
           if (-not (Test-Path -LiteralPath $report)) { throw 'WPF report missing' }
           $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
           if (-not $result.success) { throw 'WPF smoke test failed' }
+      - name: Verify installation and running-app removal
+        shell: pwsh
+        run: ./scripts/Test-Installer.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: KnobMixer-${{ matrix.os }}

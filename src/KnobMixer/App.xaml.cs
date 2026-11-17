@@ -26,6 +26,16 @@ public partial class App : Application
         if (e.Args.Contains("--shutdown"))
         {
             if (EventWaitHandle.TryOpenExisting(@"Local\KnobMixer.Quit", out var quit)) { quit.Set(); quit.Dispose(); }
+            var executable = Environment.ProcessPath;
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+            {
+                using (process)
+                {
+                    if (process.Id == Environment.ProcessId) continue;
+                    try { if (process.MainModule?.FileName == executable) process.WaitForExit(5000); }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                }
+            }
             Shutdown(); return;
         }
         var review = e.Args.Contains("--review");
