@@ -13,6 +13,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer saveTimer;
     private readonly DispatcherTimer keyTimer;
     private readonly ApplicationIcons icons = new();
+    private readonly ControlCoordinator coordinator;
     private MixerSettings settings;
     private string search = "";
     private string status = "Выберите приложения для крутилки";
@@ -133,6 +134,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 || app.ProcessName.Contains(Search, StringComparison.OrdinalIgnoreCase));
         ApplicationsView.SortDescriptions.Add(new(nameof(ApplicationItem.Name), ListSortDirection.Ascending));
         Controller = new(this.settings);
+        coordinator = new(Controller);
         Controller.StateChanged += state => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => UpdateState(state)); };
         Controller.FeedbackReady += feedback => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => FeedbackReceived?.Invoke(feedback)); };
         Keyboard = new(this.settings, action => dispatcher.BeginInvoke(action));
@@ -246,18 +248,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void HandleInput(ControlInput input)
     {
+        if (coordinator.Dispatch(input))
+        {
+            LastInput = input.Kind switch
+            {
+                ControlInputKind.VolumeUp => "Крутилка: громче",
+                ControlInputKind.VolumeDown => "Крутилка: тише",
+                ControlInputKind.ToggleMute => "Крутилка: mute",
+                _ => "Горячая клавиша: " + (input.Kind == ControlInputKind.DuckStart ? "приглушение" : "управление звуком")
+            };
+            return;
+        }
         switch (input.Kind)
         {
-            case ControlInputKind.VolumeUp: LastInput = "Крутилка: громче"; Controller.ChangeVolume(1); break;
-            case ControlInputKind.VolumeDown: LastInput = "Крутилка: тише"; Controller.ChangeVolume(-1); break;
-            case ControlInputKind.ToggleMute: LastInput = "Крутилка: mute"; Controller.ToggleMute(); break;
-            case ControlInputKind.GroupMute: Controller.ToggleMute(input.GroupId); break;
-            case ControlInputKind.ApplicationMute:
-                if (input.Application is { } muted) Controller.ToggleApplicationMute(muted.ApplicationKey, muted.ApplicationName); break;
-            case ControlInputKind.DuckStart:
-                Controller.BeginDuck(input.Token!, input.GroupId, input.Application?.ApplicationKey, input.Application?.ApplicationName,
-                    input.Application?.DuckPercent ?? 20); break;
-            case ControlInputKind.DuckEnd: Controller.EndDuck(input.Token!); break;
             case ControlInputKind.Learned: SetupInput?.Invoke(input); break;
             case ControlInputKind.Captured: if (input.Shortcut is not null) ShortcutCaptured?.Invoke(input.Shortcut); break;
         }
@@ -292,22 +295,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public string? AssignShortcut(Shortcut shortcut, bool duck, ApplicationItem? app)
     {
-        if (!shortcut.IsSafe) return "Добавьте Ctrl, Alt или Win, чтобы сочетание не мешало печатать.";
-        var existingApp = app is null ? null : settings.ApplicationShortcuts.FirstOrDefault(s => s.ApplicationKey == app.Key
-            && s.Action == (duck ? ShortcutAction.HoldToDuck : ShortcutAction.ToggleMute));
-        var conflict = shortcut.IsAssigned && (Groups.Any(g =>
-                (app is not null || g.Id != ActiveGroupId || duck) && g.MuteShortcut == shortcut
-                || (app is not null || g.Id != ActiveGroupId || !duck) && g.DuckShortcut == shortcut)
-            || settings.ApplicationShortcuts.Any(s => s.Id != existingApp?.Id && s.Shortcut == shortcut));
-        if (conflict) return "Это сочетание уже назначено. Выберите другое или удалите прежнее назначение.";
-        if (app is null) UpdateGroup(g => duck ? g with { DuckShortcut = shortcut } : g with { MuteShortcut = shortcut });
-        else
-        {
-            var binding = new ApplicationShortcut { Id = existingApp?.Id ?? Guid.NewGuid().ToString("N"), ApplicationKey = app.Key,
-                ApplicationName = app.Name, Shortcut = shortcut, Action = duck ? ShortcutAction.HoldToDuck : ShortcutAction.ToggleMute };
-            Change(settings with { ApplicationShortcuts = settings.ApplicationShortcuts.Where(s => s.Id != binding.Id)
-                .Concat(shortcut.IsAssigned ? [binding] : []).ToList() });
-        }
+        var result = ShortcutAssignments.Assign(settings, shortcut, ActiveGroupId, duck, app?.Key, app?.Name);
+        if (result.Error is not null) return result.Error;
+        Change(result.Settings); RaiseGroupProperties();
         return null;
     }
 

@@ -104,6 +104,32 @@ internal static class Program
             engine.SetEffects(sessions, []);
             Check(targets.Select((s, i) => Math.Abs(s.Volume - originalLevels[i]) < .001).All(b => b),
                 "Real audio: release restores volume", checks);
+            using (var feedback = new AutoResetEvent(false))
+            using (var controller = new AudioController(new() { Groups = [group], ActiveGroupId = group.Id }))
+            {
+                var coordinator = new ControlCoordinator(controller);
+                controller.FeedbackReady += _ => feedback.Set();
+                void Send(ControlInput input)
+                {
+                    feedback.Reset();
+                    if (!coordinator.Dispatch(input) || !feedback.WaitOne(5000)) throw new InvalidOperationException("Headless command did not complete");
+                }
+                Send(new(ControlInputKind.VolumeUp));
+                Check(targets.All(s => Math.Abs(s.Volume - .24) < .001), "Headless command routing changes real group volume", checks);
+                Send(new(ControlInputKind.ToggleMute));
+                Check(targets.All(s => s.Muted), "Headless command routing mutes real group", checks);
+                Send(new(ControlInputKind.ToggleMute));
+                Check(!targets[0].Muted && targets[1].Muted, "Headless command routing restores prior mute states", checks);
+                Send(new(ControlInputKind.DuckStart, GroupId: group.Id, Token: "fixture"));
+                Check(targets.All(s => Math.Abs(s.Volume - .048) < .001), "Headless command routing ducks real group", checks);
+                Send(new(ControlInputKind.DuckEnd, Token: "fixture"));
+                Check(targets.All(s => Math.Abs(s.Volume - .24) < .001), "Headless command routing restores volume on release", checks);
+                var appBinding = new ApplicationShortcut { ApplicationKey = fixtureKey, ApplicationName = "Fixture" };
+                Send(new(ControlInputKind.ApplicationMute, Application: appBinding));
+                Check(targets.All(s => s.Muted), "Headless app-specific mute targets the chosen application", checks);
+                Send(new(ControlInputKind.ApplicationMute, Application: appBinding));
+                Check(!targets[0].Muted && targets[1].Muted, "Headless app-specific mute restores prior states", checks);
+            }
             var endpointsAfter = backend.ReadEndpoints();
             Check(JsonSerializer.Serialize(endpointsBefore) == JsonSerializer.Serialize(endpointsAfter),
                 "System endpoint levels and mute remain unchanged", checks);

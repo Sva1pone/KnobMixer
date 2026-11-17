@@ -12,7 +12,7 @@ public sealed class SetupWindow : Window
     private readonly Button next;
     private readonly Button back;
     private readonly bool previousEnabled;
-    private readonly Dictionary<int, Shortcut> learned = [];
+    private readonly KnobLearningSession learning = new();
     private readonly Dictionary<int, TextBlock> indicators = [];
     private int stage;
     private bool complete;
@@ -60,11 +60,12 @@ public sealed class SetupWindow : Window
             panel.Children.Add(new TextBlock { Text = "По очереди: поверните вправо, затем влево, затем нажмите. Во время проверки общая громкость не меняется.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 26) });
             foreach (var (key, label) in new[] { (0xAF, "Поворот вправо · громче"), (0xAE, "Поворот влево · тише"), (0xAD, "Нажатие · выключить звук") })
             {
-                var indicator = new TextBlock { Text = (learned.ContainsKey(key) ? "✓  " : "○  ") + label, FontSize = 17, Margin = new(16, 16, 0, 16) };
+                var learned = learning.Recorded.ContainsKey(key == 0xAF ? KnobAction.Increase : key == 0xAE ? KnobAction.Decrease : KnobAction.Mute);
+                var indicator = new TextBlock { Text = (learned ? "✓  " : "○  ") + label, FontSize = 17, Margin = new(16, 16, 0, 16) };
                 indicators[key] = indicator; panel.Children.Add(indicator);
             }
             panel.Children.Add(new TextBlock { Text = "Также подходят обычные кнопки громкости. Если крутилки сейчас нет под рукой, можно продолжить без проверки.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 24, 0, 0), Style = (Style)FindResource("SecondaryText") });
-            next.Content = learned.Count == 3 ? "Продолжить" : "Пропустить проверку";
+            next.Content = learning.IsComplete ? "Продолжить" : "Пропустить проверку";
         }
         else if (stage == 1)
         {
@@ -100,17 +101,17 @@ public sealed class SetupWindow : Window
 
     private void OnInput(ControlInput input)
     {
-        if (learned.Count == 3 || input.Shortcut is not { IsSafe: true } shortcut || learned.Values.Contains(input.Shortcut)) return;
-        var goal = new[] { 0xAF, 0xAE, 0xAD }[learned.Count];
-        learned[goal] = shortcut;
+        var expected = learning.ExpectedAction;
+        if (input.Shortcut is not { } shortcut || !learning.TryRecord(shortcut)) return;
+        var goal = expected == KnobAction.Increase ? 0xAF : expected == KnobAction.Decrease ? 0xAE : 0xAD;
         if (indicators.TryGetValue(goal, out var indicator))
         { indicator.Text = "✓  " + indicator.Text[3..]; indicator.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush"); }
-        if (learned.Count == 3) next.Content = "Продолжить";
+        if (learning.IsComplete) next.Content = "Продолжить";
     }
 
     private void Advance()
     {
-        if (stage == 0 && learned.Count == 3) model.ConfigureKnob(new() { Increase = learned[0xAF], Decrease = learned[0xAE], Mute = learned[0xAD] });
+        if (stage == 0 && learning.Binding is { } binding) model.ConfigureKnob(binding);
         if (stage == 1 && !model.Settings.ActiveGroup.ExcludeSelected && model.Settings.ActiveGroup.Applications.Count == 0)
         {
             MessageBox.Show(this, "Отметьте хотя бы одно приложение для управления.", "Выберите приложение", MessageBoxButton.OK, MessageBoxImage.Information);
