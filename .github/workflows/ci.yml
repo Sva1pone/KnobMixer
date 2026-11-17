@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'Sva1pone/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test tests/KnobMixer.Core.Tests/KnobMixer.Core.Tests.csproj -c Release --logger "trx;LogFileName=core.trx"
+
+  windows:
+    name: Windows build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/KnobMixer.Diagnostics/KnobMixer.Diagnostics.csproj -c Release
+      - shell: pwsh
+        run: ./scripts/Build.ps1
+      - name: Verify WPF startup
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts/verification -Force | Out-Null
+          $executable = Resolve-Path artifacts/publish/win-x64/KnobMixer.exe
+          $report = Join-Path (Get-Location) 'artifacts/verification/ui-smoke.json'
+          $process = Start-Process -FilePath $executable -ArgumentList @('--smoke-test', ('"' + $report + '"')) -PassThru
+          if (-not $process.WaitForExit(30000)) { $process.Kill(); throw 'WPF startup timed out' }
+          if ($process.ExitCode -ne 0) { throw 'WPF startup failed' }
+          if (-not (Test-Path -LiteralPath $report)) { throw 'WPF report missing' }
+          $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if (-not $result.success) { throw 'WPF smoke test failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: KnobMixer-${{ matrix.os }}
+          path: |
+            artifacts/release/*
+            artifacts/verification/*
+          retention-days: 7

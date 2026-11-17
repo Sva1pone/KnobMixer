@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using KnobMixer.Services;
+using KnobMixer.ViewModels;
+
+namespace KnobMixer;
+
+public partial class App : Application
+{
+    private Mutex? mutex;
+    private EventWaitHandle? activation;
+    private EventWaitHandle? shutdown;
+    private MainViewModel? model;
+    private MainWindow? window;
+    private OverlayWindow? overlay;
+    private System.Windows.Forms.NotifyIcon? tray;
+    private bool exiting;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (e.Args.Contains("--remove-startup")) { SettingsStore.SetStartup(false, Environment.ProcessPath!); Shutdown(); return; }
+        if (e.Args.Contains("--shutdown"))
+        {
+            if (EventWaitHandle.TryOpenExisting(@"Local\KnobMixer.Quit", out var quit)) { quit.Set(); quit.Dispose(); }
+            Shutdown(); return;
+        }
+        var review = e.Args.Contains("--review");
+        var smoke = e.Args.FirstOrDefault() == "--smoke-test";
+        var instance = review ? "KnobMixer.Review" : smoke ? "KnobMixer.Smoke" : "KnobMixer";
+        mutex = new(true, @"Local\" + instance, out var created);
+        activation = new(false, EventResetMode.AutoReset, @"Local\" + instance + ".Show");
+        shutdown = new(false, EventResetMode.AutoReset, @"Local\" + instance + ".Quit");
+        if (!created) { if (!e.Args.Contains("--background")) activation.Set(); Shutdown(); return; }
+        DispatcherUnhandledException += (_, error) =>
+        {
+            Log(error.Exception);
+            if (smoke) { error.Handled = true; Shutdown(1); return; }
+            error.Handled = true;
+            MessageBox.Show("Действие не удалось выполнить. Повторите его или перезапустите KnobMixer.", "KnobMixer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        };
+        var data = review ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KnobMixer.Review")
+            : smoke ? Path.Combine(Path.GetTempPath(), "KnobMixer.Smoke") : null;
+        var store = new SettingsStore(data);
+        var settings = smoke ? new MixerSettings() : store.Load();
+        if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false };
+        ThemeService.Apply(settings.Theme);
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
+        model = new(store, settings, Dispatcher, review || smoke);
+        window = new(model); MainWindow = window;
+        overlay = new(); overlay.ChooseRequested += ShowMain;
+        model.ThemeChanged += ThemeService.Apply;
+        model.FeedbackReceived += feedback => { if (model.ShowOverlay) overlay.Display(feedback); };
+        CreateTray();
+        var activationThread = new Thread(() =>
+        {
+            while (!exiting)
+            {
+                var signaled = WaitHandle.WaitAny([activation, shutdown]);
+                if (!exiting) Dispatcher.BeginInvoke(signaled == 0 ? ShowMain : Quit);
+            }
+        }) { IsBackground = true, Name = "KnobMixer.Activation" };
+        activationThread.Start();
+        if (!e.Args.Contains("--background") || !settings.SetupCompleted) ShowMain();
+        if (!settings.SetupCompleted) Dispatcher.BeginInvoke(window.ShowSetup, DispatcherPriority.ApplicationIdle);
+        if (smoke)
+        {
+            var report = e.Args.Length > 1 ? e.Args[1] : Path.Combine(Path.GetTempPath(), "KnobMixer-smoke.json");
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                UiVerification.Run(window, model, report, Quit);
+            };
+            timer.Start();
+        }
+    }
+
+    private void CreateTray()
+    {
+        if (model is null) return;
+        var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
+        tray = new() { Icon = icon, Text = "KnobMixer", Visible = true };
+        tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(ShowMain);
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Открыть KnobMixer", null, (_, _) => Dispatcher.BeginInvoke(ShowMain));
+        var enabled = new System.Windows.Forms.ToolStripMenuItem("Крутилка включена") { Checked = model.Enabled };
+        enabled.Click += (_, _) => { model.Enabled = !model.Enabled; enabled.Checked = model.Enabled; };
+        menu.Items.Add(enabled);
+        var restore = menu.Items.Add("Восстановить звук"); restore.Click += (_, _) => model.Controller.RestoreAll();
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Выйти", null, (_, _) => Dispatcher.BeginInvoke(Quit));
+        tray.ContextMenuStrip = menu;
+    }
+
+    public void ShowMain()
+    {
+        if (window is null) return;
+        window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
+    }
+
+    private static void Log(Exception exception)
+    {
+        try
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KnobMixer");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "errors.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 524288) File.WriteAllText(path, "");
+            File.AppendAllText(path, DateTime.Now.ToString("s") + " " + exception + Environment.NewLine);
+        }
+        catch (Exception) { }
+    }
+
+    public void Quit()
+    {
+        if (exiting) return;
+        exiting = true;
+        model?.Dispose(); activation?.Set();
+        if (window is not null) { window.AllowClose = true; window.Close(); }
+        overlay?.Close(); tray?.Dispose(); Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        exiting = true;
+        model?.Dispose(); tray?.Dispose(); activation?.Set();
+        mutex?.Dispose();
+        base.OnExit(e);
+    }
+}

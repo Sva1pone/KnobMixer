@@ -1,0 +1,131 @@
+using System.Text.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using KnobMixer.ViewModels;
+
+namespace KnobMixer.Services;
+
+public static class UiVerification
+{
+    public static void Run(MainWindow window, MainViewModel model, string report, Action quit)
+    {
+        List<string> checks = [];
+        var step = 0;
+        SetupWindow? setup = null;
+        OverlayWindow? overlay = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                switch (step++)
+                {
+                    case 0:
+                        Verify(window.IsLoaded, "WPF window loads", checks);
+                        model.Search = "__no_matching_application__";
+                        Verify(model.NoVisibleApplications, "Application search filters rows", checks);
+                        model.Search = "";
+                        model.StepPercent = 5; model.PolicyIndex = 0;
+                        Verify(model.PolicyExample.Contains("25% и 25%"), "Quietest preview follows step", checks);
+                        model.PolicyIndex = 1;
+                        Verify(model.PolicyExample.Contains("25% и 65%"), "Difference preview follows step", checks);
+                        model.PolicyIndex = 2;
+                        Verify(model.PolicyExample.Contains("не изменится"), "Strict preview is explicit", checks);
+                        model.StepPercent = 2; model.PolicyIndex = 0;
+                        var shortcut = new Shortcut(0x4D, ShortcutModifiers.Control | ShortcutModifiers.Alt);
+                        Verify(model.AssignShortcut(shortcut, false, null) is null, "Group shortcut is configurable", checks);
+                        Verify(model.AssignShortcut(shortcut, true, null) is not null, "Duplicate shortcut is rejected", checks);
+                        model.AssignShortcut(new(), false, null);
+                        if (model.Applications.Count > 0)
+                        {
+                            var app = model.Applications.FirstOrDefault(a => a.Key.Contains("ЯНДЕКС")) ?? model.Applications[0];
+                            app.IsSelected = true;
+                            Verify(model.Settings.ActiveGroup.Includes(app.Key), "App selection updates the audio configuration", checks);
+                            Verify(model.AssignShortcut(new(0x4B, ShortcutModifiers.Control | ShortcutModifiers.Alt), false, app) is null,
+                                "Application mute shortcut is configurable", checks);
+                            model.AssignShortcut(new(), false, app);
+                        }
+                        model.ThemeIndex = 2; model.Page = 0;
+                        break;
+                    case 1: Capture(window, Path.ChangeExtension(report, ".dark.png")); model.Page = 1; break;
+                    case 2: Capture(window, Path.ChangeExtension(report, ".shortcuts.png")); model.Page = 2; break;
+                    case 3: Capture(window, Path.ChangeExtension(report, ".settings.png")); model.ThemeIndex = 1; model.Page = 0; break;
+                    case 4:
+                        Capture(window, Path.ChangeExtension(report, ".light.png"));
+                        Verify(!ThemeService.IsDark, "Light theme applies", checks);
+                        model.ThemeIndex = 2;
+                        Verify(ThemeService.IsDark, "Dark theme applies", checks);
+                        foreach (var app in model.Applications.ToArray()) app.IsSelected = false;
+                        model.AddApplication(Environment.ProcessPath!);
+                        setup = new SetupWindow(model) { Owner = window };
+                        setup.Show();
+                        break;
+                    case 5:
+                        Verify(setup?.IsLoaded == true, "Setup wizard loads", checks);
+                        Capture(setup!, Path.ChangeExtension(report, ".setup.png"));
+                        Click(setup!, "Пропустить проверку");
+                        break;
+                    case 6:
+                        Verify(Find<TextBlock>(setup!).Any(t => t.Text == "Выберите приложения"), "Setup offers application selection", checks);
+                        Click(setup!, "Продолжить");
+                        break;
+                    case 7:
+                        Verify(Find<TextBlock>(setup!).Any(t => t.Text == "Проверьте управление"), "Setup offers live control check", checks);
+                        Click(setup!, "Начать пользоваться");
+                        setup = null;
+                        Verify(model.Settings.SetupCompleted, "Setup saves its completed state", checks);
+                        overlay = new();
+                        overlay.Display(new("music", "Музыка", new(false, "Нет доступных приложений. Выберите приложения или включите в них звук.")));
+                        break;
+                    case 8:
+                        Verify(overlay?.IsVisible == true, "Overlay displays unavailable-target feedback", checks);
+                        Capture(overlay!, Path.ChangeExtension(report, ".overlay.png"));
+                        overlay!.Close(); overlay = null;
+                        File.WriteAllText(report, JsonSerializer.Serialize(new { success = true, checks, applications = model.Applications.Count,
+                            width = window.ActualWidth, height = window.ActualHeight }, SettingsStore.JsonOptions));
+                        timer.Stop(); quit(); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                setup?.Close(); overlay?.Close();
+                File.WriteAllText(report, JsonSerializer.Serialize(new { success = false, checks, error = ex.ToString() }, SettingsStore.JsonOptions));
+                timer.Stop(); quit();
+            }
+        };
+        timer.Start();
+    }
+
+    public static void Capture(Window window, string path)
+    {
+        window.UpdateLayout();
+        var content = (FrameworkElement)window.Content;
+        var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        image.Render(content);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(path); encoder.Save(file);
+    }
+
+    private static void Verify(bool result, string name, List<string> checks)
+    {
+        if (!result) throw new InvalidOperationException(name);
+        checks.Add(name);
+    }
+
+    private static IEnumerable<T> Find<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Find<T>(child)) yield return descendant;
+        }
+    }
+
+    private static void Click(Window window, string label)
+    {
+        var button = Find<Button>(window).First(b => b.Content?.ToString() == label);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+}

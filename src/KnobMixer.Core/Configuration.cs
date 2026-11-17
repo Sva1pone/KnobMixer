@@ -1,0 +1,96 @@
+namespace KnobMixer.Core;
+
+public enum VolumePolicy { AlignToQuietest, KeepDifference, RequireEqual }
+public enum ShortcutAction { ToggleMute, HoldToDuck }
+public enum AppTheme { System, Light, Dark }
+
+[Flags]
+public enum ShortcutModifiers { None = 0, Alt = 1, Control = 2, Shift = 4, Windows = 8 }
+
+public sealed record Shortcut(int VirtualKey = 0, ShortcutModifiers Modifiers = ShortcutModifiers.None)
+{
+    public bool IsAssigned => VirtualKey > 0;
+    public bool IsSafe => !IsAssigned || VirtualKey is >= 0xAD and <= 0xB3
+        || (VirtualKey is >= 0x70 and <= 0x87)
+        || (Modifiers & (ShortcutModifiers.Control | ShortcutModifiers.Alt | ShortcutModifiers.Windows)) != 0;
+}
+
+public sealed record KnownApplication(string Key, string Name, string? ExecutablePath = null);
+
+public sealed record KnobBinding
+{
+    public Shortcut Increase { get; init; } = new(0xAF);
+    public Shortcut Decrease { get; init; } = new(0xAE);
+    public Shortcut Mute { get; init; } = new(0xAD);
+    public bool IsValid => Increase is { IsAssigned: true, IsSafe: true } && Decrease is { IsAssigned: true, IsSafe: true }
+        && Mute is { IsAssigned: true, IsSafe: true } && Increase != Decrease && Increase != Mute && Decrease != Mute;
+}
+
+public sealed record VolumeGroup
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string Name { get; init; } = "Музыка";
+    public List<string> Applications { get; init; } = [];
+    public bool ExcludeSelected { get; init; }
+    public int StepPercent { get; init; } = 2;
+    public VolumePolicy Policy { get; init; } = VolumePolicy.AlignToQuietest;
+    public int DuckPercent { get; init; } = 20;
+    public Shortcut MuteShortcut { get; init; } = new();
+    public Shortcut DuckShortcut { get; init; } = new();
+
+    public bool Includes(string key) => Applications.Contains(key, StringComparer.OrdinalIgnoreCase) != ExcludeSelected;
+}
+
+public sealed record ApplicationShortcut
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string ApplicationKey { get; init; } = "";
+    public string ApplicationName { get; init; } = "";
+    public Shortcut Shortcut { get; init; } = new();
+    public ShortcutAction Action { get; init; }
+    public int DuckPercent { get; init; } = 20;
+}
+
+public sealed record MixerSettings
+{
+    public int SchemaVersion { get; init; } = 1;
+    public bool Enabled { get; init; } = true;
+    public bool SetupCompleted { get; init; }
+    public bool ShowOverlay { get; init; } = true;
+    public bool StartWithWindows { get; init; } = true;
+    public AppTheme Theme { get; init; } = AppTheme.System;
+    public KnobBinding Knob { get; init; } = new();
+    public string ActiveGroupId { get; init; } = "music";
+    public List<VolumeGroup> Groups { get; init; } = [new() { Id = "music" }];
+    public List<KnownApplication> KnownApplications { get; init; } = [];
+    public List<ApplicationShortcut> ApplicationShortcuts { get; init; } = [];
+
+    public VolumeGroup ActiveGroup => Groups.FirstOrDefault(g => g.Id == ActiveGroupId) ?? Groups[0];
+
+    public MixerSettings Normalize()
+    {
+        var groups = (Groups ?? []).Where(g => g is not null && !string.IsNullOrWhiteSpace(g.Id))
+            .DistinctBy(g => g.Id).Select(g => g with
+            {
+                Name = string.IsNullOrWhiteSpace(g.Name) ? "Группа" : g.Name.Trim()[..Math.Min(g.Name.Trim().Length, 60)],
+                Applications = (g.Applications ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                StepPercent = Math.Clamp(g.StepPercent, 1, 100),
+                DuckPercent = Math.Clamp(g.DuckPercent, 0, 100),
+                Policy = Enum.IsDefined(g.Policy) ? g.Policy : VolumePolicy.AlignToQuietest,
+                MuteShortcut = g.MuteShortcut is { IsSafe: true } ? g.MuteShortcut : new(),
+                DuckShortcut = g.DuckShortcut is { IsSafe: true } ? g.DuckShortcut : new()
+            }).ToList();
+        if (groups.Count == 0) groups.Add(new() { Id = "music" });
+        return this with
+        {
+            Groups = groups,
+            ActiveGroupId = groups.Any(g => g.Id == ActiveGroupId) ? ActiveGroupId : groups[0].Id,
+            Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
+            Knob = Knob is { IsValid: true } ? Knob : new(),
+            KnownApplications = (KnownApplications ?? []).Where(a => a is not null && !string.IsNullOrWhiteSpace(a.Key))
+                .DistinctBy(a => a.Key, StringComparer.OrdinalIgnoreCase).ToList(),
+            ApplicationShortcuts = (ApplicationShortcuts ?? []).Where(s => s is not null && s.Shortcut is { IsSafe: true }
+                && !string.IsNullOrWhiteSpace(s.ApplicationKey)).ToList()
+        };
+    }
+}
