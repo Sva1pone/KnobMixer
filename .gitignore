@@ -1,0 +1,11 @@
+.tools/
+artifacts/
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+*.user
+*.suo
+*.log
+local-settings.json
+
