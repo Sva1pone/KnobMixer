@@ -26,7 +26,7 @@
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="14,22">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="8,12,8,0">
-                        <TextBlock Text="KnobMixer 0.1.0" Style="{StaticResource SecondaryText}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource SecondaryText}" Margin="0,0,0,8" />
                         <Button Content="GitHub ↗" Command="{Binding OpenRepositoryCommand}" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="0,4" />
                     </StackPanel>
                     <StackPanel>
@@ -96,14 +96,15 @@
                 <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
                     <ScrollViewer Padding="22,24,22,20">
                         <StackPanel>
-                            <TextBlock Text="{Binding GroupName}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <TextBlock Text="{Binding CurrentTargetName}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <Button Content="Вернуться к группе" Command="{Binding UseGroupCommand}" Visibility="{Binding SingleApplication, Converter={StaticResource BoolVisibility}}" Margin="0,6,0,10" />
                             <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource SecondaryText}" MaxHeight="48" TextTrimming="CharacterEllipsis" />
                             <Grid Width="166" Height="166" Margin="0,22,0,16">
                                 <Ellipse Stroke="{DynamicResource SoftBrush}" StrokeThickness="11" />
                                 <Ellipse Stroke="{DynamicResource AccentBrush}" StrokeThickness="3" Margin="13" />
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                     <TextBlock Text="{Binding GroupVolume}" FontSize="36" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                    <TextBlock Text="УРОВЕНЬ ГРУППЫ" FontSize="9" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    <TextBlock Text="ГРОМКОСТЬ" FontSize="9" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Grid>
                             <Grid Margin="0,0,0,10">
@@ -170,6 +171,13 @@
                         <StackPanel>
                             <CheckBox Content="Запускать при входе в Windows" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,10" />
                             <CheckBox Content="Показывать плашку при регулировке" IsChecked="{Binding ShowOverlay}" />
+                            <CheckBox Content="Плавные анимации плашки" IsChecked="{Binding AnimateOverlay}" Margin="0,8,0,0" />
+                            <CheckBox Content="Медиаклавиши управляют только Яндекс Музыкой" IsChecked="{Binding YandexMediaKeys}" Margin="0,8,0,0" />
+                            <CheckBox Content="Переключать приложения крутилкой с модификатором" IsChecked="{Binding ApplicationCycling}" Margin="0,8,0,0" />
+                            <TextBlock Text="Модификатор выбора приложения" FontWeight="SemiBold" Margin="0,16,0,8" />
+                            <ComboBox SelectedIndex="{Binding CycleModifierIndex}" Width="250" HorizontalAlignment="Left" AutomationProperties.Name="Модификатор выбора приложения">
+                                <ComboBoxItem Content="Ctrl + крутилка" /><ComboBoxItem Content="Alt + крутилка" /><ComboBoxItem Content="Shift + крутилка" />
+                            </ComboBox>
                             <TextBlock Text="Оформление" FontWeight="SemiBold" Margin="0,22,0,8" />
                             <ComboBox SelectedIndex="{Binding ThemeIndex}" Width="250" HorizontalAlignment="Left" AutomationProperties.Name="Оформление"><ComboBoxItem Content="Как в Windows" /><ComboBoxItem Content="Светлое" /><ComboBoxItem Content="Тёмное" /></ComboBox>
                         </StackPanel>
@@ -177,7 +185,7 @@
                     <TextBlock Text="Управление" Style="{StaticResource SectionTitle}" Margin="0,28,0,12" />
                     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20">
                         <StackPanel>
-                            <TextBlock Text="Крутилка меняет громкость только выбранной группы. Если подходящих приложений нет, общая громкость компьютера останется прежней." TextWrapping="Wrap" />
+                            <TextBlock Text="Крутилка меняет громкость выбранной группы или приложения. Удерживайте модификатор и поворачивайте крутилку для выбора приложения. После отпускания выбор сохранится." TextWrapping="Wrap" />
                             <TextBlock Text="Стандартные кнопки громкости других клавиатур тоже управляют этой группой. Отключите KnobMixer переключателем вверху, чтобы вернуть обычное поведение." Style="{StaticResource SecondaryText}" Margin="0,12,0,18" />
                             <Button Content="Восстановить звук после mute и приглушения" Command="{Binding RestoreCommand}" HorizontalAlignment="Left" />
                         </StackPanel>

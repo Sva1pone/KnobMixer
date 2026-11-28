@@ -81,7 +81,30 @@ public static class UiVerification
                     case 8:
                         Verify(overlay?.IsVisible == true, "Overlay displays unavailable-target feedback", checks);
                         Capture(overlay!, Path.ChangeExtension(report, ".overlay.png"));
-                        overlay!.Close(); overlay = null;
+                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"])));
+                        break;
+                    case 9:
+                        Capture(overlay!, Path.ChangeExtension(report, ".volume.png"));
+                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .38, true), AudioFeedbackKind.Muted));
+                        break;
+                    case 10:
+                        Capture(overlay!, Path.ChangeExtension(report, ".mute.png"));
+                        overlay!.DisplayMedia(new(MediaCommand.Next, new("Предыдущий трек", "Исполнитель", "Альбом", true),
+                            new("Новый трек", "Исполнитель", "Альбом", true), "Следующий трек", TrackChanged: true));
+                        break;
+                    case 11:
+                        Capture(overlay!, Path.ChangeExtension(report, ".track.png"));
+                        overlay!.DisplaySelection(new([new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true)], "browser", false));
+                        break;
+                    case 12:
+                        Capture(overlay!, Path.ChangeExtension(report, ".selection.png"));
+                        Verify(overlay!.IsVisible, "Application chooser stays visible before modifier release", checks);
+                        overlay.DisplaySelection(new([new("browser", "Браузер", .65, false, true)], "browser", true));
+                        break;
+                    case 13:
+                        Capture(overlay!, Path.ChangeExtension(report, ".selected.png"));
+                        Verify(overlay!.IsVisible, "Application chooser confirms the committed target", checks);
+                        overlay.Close(); overlay = null;
                         File.WriteAllText(report, JsonSerializer.Serialize(new { success = true, checks, applications = model.Applications.Count,
                             width = window.ActualWidth, height = window.ActualHeight }, SettingsStore.JsonOptions));
                         timer.Stop(); quit(); break;
@@ -100,9 +123,8 @@ public static class UiVerification
     public static void Capture(Window window, string path)
     {
         window.UpdateLayout();
-        var content = (FrameworkElement)window.Content;
-        var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        image.Render(content);
+        var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        image.Render(window);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(path); encoder.Save(file);
     }

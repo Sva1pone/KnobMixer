@@ -57,6 +57,13 @@ public sealed record MixerSettings
     public bool Enabled { get; init; } = true;
     public bool SetupCompleted { get; init; }
     public bool ShowOverlay { get; init; } = true;
+    public bool AnimateOverlay { get; init; } = true;
+    public bool YandexMediaKeys { get; init; } = true;
+    public bool ApplicationCycling { get; init; } = true;
+    public ShortcutModifiers CycleModifier { get; init; } = ShortcutModifiers.Control;
+    public VolumeTargetMode TargetMode { get; init; }
+    public string? FocusedApplicationKey { get; init; }
+    public string? FocusedApplicationName { get; init; }
     public bool StartWithWindows { get; init; } = true;
     public AppTheme Theme { get; init; } = AppTheme.System;
     public KnobBinding Knob { get; init; } = new();
@@ -66,6 +73,9 @@ public sealed record MixerSettings
     public List<ApplicationShortcut> ApplicationShortcuts { get; init; } = [];
 
     public VolumeGroup ActiveGroup => Groups.FirstOrDefault(g => g.Id == ActiveGroupId) ?? Groups[0];
+    public VolumeGroup ActiveVolumeTarget => TargetMode == VolumeTargetMode.Application && !string.IsNullOrEmpty(FocusedApplicationKey)
+        ? ActiveGroup with { Id = "focus:" + FocusedApplicationKey, Name = FocusedApplicationName ?? FocusedApplicationKey,
+            Applications = [FocusedApplicationKey], ExcludeSelected = false } : ActiveGroup;
 
     public MixerSettings Normalize()
     {
@@ -87,6 +97,9 @@ public sealed record MixerSettings
             ActiveGroupId = groups.Any(g => g.Id == ActiveGroupId) ? ActiveGroupId : groups[0].Id,
             Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
             Knob = Knob is { IsValid: true } ? Knob : new(),
+            CycleModifier = CycleModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
+                ? CycleModifier : ShortcutModifiers.Control,
+            TargetMode = Enum.IsDefined(TargetMode) ? TargetMode : VolumeTargetMode.Group,
             KnownApplications = (KnownApplications ?? []).Where(a => a is not null && !string.IsNullOrWhiteSpace(a.Key))
                 .DistinctBy(a => a.Key, StringComparer.OrdinalIgnoreCase).ToList(),
             ApplicationShortcuts = (ApplicationShortcuts ?? []).Where(s => s is not null && s.Shortcut is { IsSafe: true }

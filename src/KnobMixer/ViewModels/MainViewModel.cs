@@ -27,6 +27,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private volatile bool disposed;
     public bool IsReview { get; }
     public AudioController Controller { get; }
+    public YandexMediaController? Media { get; }
     public KeyboardRouter Keyboard { get; }
     public ObservableCollection<ApplicationItem> Applications { get; } = [];
     public ICollectionView ApplicationsView { get; }
@@ -36,6 +37,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ShortcutText.Format(s.Shortcut))).ToArray();
     public MixerSettings Settings => settings;
     public string SettingsPath => store.DirectoryPath;
+    public string VersionLabel => "KnobMixer " + typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
+    public string CurrentTargetName => settings.ActiveVolumeTarget.Name;
+    public bool SingleApplication => settings.TargetMode == VolumeTargetMode.Application;
     public string GroupVolume { get => groupVolume; private set => Set(ref groupVolume, value); }
     public string SelectionSummary { get => selectionSummary; private set => Set(ref selectionSummary, value); }
     public string Status { get => status; private set => Set(ref status, value); }
@@ -51,7 +55,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set
         {
             if (string.IsNullOrEmpty(value) || value == settings.ActiveGroupId) return;
-            Change(settings with { ActiveGroupId = value });
+            Change(settings with { ActiveGroupId = value, TargetMode = VolumeTargetMode.Group });
             RefreshSelection(); RaiseGroupProperties();
         }
     }
@@ -70,6 +74,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
     public bool Enabled { get => settings.Enabled; set { if (value != Enabled) Change(settings with { Enabled = value }); } }
     public bool ShowOverlay { get => settings.ShowOverlay; set { if (value != ShowOverlay) Change(settings with { ShowOverlay = value }); } }
+    public bool AnimateOverlay { get => settings.AnimateOverlay; set { if (value != AnimateOverlay) Change(settings with { AnimateOverlay = value }); } }
+    public bool YandexMediaKeys { get => settings.YandexMediaKeys; set { if (value != YandexMediaKeys) Change(settings with { YandexMediaKeys = value }); } }
+    public bool ApplicationCycling { get => settings.ApplicationCycling; set { if (value != ApplicationCycling) Change(settings with { ApplicationCycling = value }); } }
+    public int CycleModifierIndex
+    {
+        get => settings.CycleModifier == ShortcutModifiers.Control ? 0 : settings.CycleModifier == ShortcutModifiers.Alt ? 1 : 2;
+        set { if (value is >= 0 and <= 2) Change(settings with { CycleModifier = value == 0 ? ShortcutModifiers.Control : value == 1 ? ShortcutModifiers.Alt : ShortcutModifiers.Shift }); }
+    }
     public bool StartWithWindows
     {
         get => settings.StartWithWindows;
@@ -98,8 +110,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     };
     public string MuteShortcutLabel => ShortcutText.Format(settings.ActiveGroup.MuteShortcut);
     public string DuckShortcutLabel => ShortcutText.Format(settings.ActiveGroup.DuckShortcut);
-    public bool GroupMuted => lastState?.MutedTargets.Contains("mute:" + ActiveGroupId) ?? false;
-    public string MuteButtonText => GroupMuted ? "Вернуть звук" : "Выключить звук группы";
+    public bool GroupMuted => lastState?.MutedTargets.Contains("mute:" + settings.ActiveVolumeTarget.Id) ?? false;
+    public string MuteButtonText => GroupMuted ? "Вернуть звук" : SingleApplication ? "Выключить звук" : "Выключить звук группы";
     public string EnabledLabel => Enabled ? "Крутилка включена" : "Обычная громкость Windows";
     public RelayCommand IncreaseCommand { get; }
     public RelayCommand DecreaseCommand { get; }
@@ -115,7 +127,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand RestoreCommand { get; }
     public RelayCommand OpenSettingsFolderCommand { get; }
     public RelayCommand OpenRepositoryCommand { get; }
+    public RelayCommand UseGroupCommand { get; }
     public event Action<Feedback>? FeedbackReceived;
+    public event Action<MediaFeedback>? MediaFeedbackReceived;
+    public event Action<ApplicationSelection>? SelectionFeedbackReceived;
     public event Action<AppTheme>? ThemeChanged;
     public event Action? SetupRequested;
     public event Action<bool, ApplicationItem?>? ShortcutRequested;
@@ -125,7 +140,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public event Action<ControlInput>? SetupInput;
     public event Action<Shortcut>? ShortcutCaptured;
 
-    public MainViewModel(SettingsStore store, MixerSettings settings, Dispatcher dispatcher, bool isReview)
+    public MainViewModel(SettingsStore store, MixerSettings settings, Dispatcher dispatcher, bool isReview, bool initializeMedia = true)
     {
         this.store = store; this.settings = settings.Normalize(); this.dispatcher = dispatcher; IsReview = isReview;
         ApplicationsView = CollectionViewSource.GetDefaultView(Applications);
@@ -134,9 +149,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 || app.ProcessName.Contains(Search, StringComparison.OrdinalIgnoreCase));
         ApplicationsView.SortDescriptions.Add(new(nameof(ApplicationItem.Name), ListSortDirection.Ascending));
         Controller = new(this.settings);
-        coordinator = new(Controller);
+        if (initializeMedia)
+        {
+            Media = new();
+            Media.FeedbackReady += feedback => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => MediaFeedbackReceived?.Invoke(feedback)); };
+        }
+        coordinator = new(Controller, Media);
         Controller.StateChanged += state => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => UpdateState(state)); };
         Controller.FeedbackReady += feedback => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => FeedbackReceived?.Invoke(feedback)); };
+        Controller.SelectionReady += selection => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => SelectionFeedbackReceived?.Invoke(selection)); };
         Keyboard = new(this.settings, action => dispatcher.BeginInvoke(action));
         Keyboard.InputReceived += HandleInput;
         saveTimer = new(TimeSpan.FromMilliseconds(450), DispatcherPriority.Background, (_, _) => Save(), dispatcher);
@@ -164,6 +185,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RestoreCommand = new(_ => Controller.RestoreAll());
         OpenSettingsFolderCommand = new(_ => { Directory.CreateDirectory(store.DirectoryPath); Open(store.DirectoryPath); });
         OpenRepositoryCommand = new(_ => Open("https://github.com/Sva1pone/KnobMixer"));
+        UseGroupCommand = new(_ => Controller.UseGroup());
         UpdateKnownApplications(this.settings.KnownApplications);
         RefreshSelection();
         if (store.LoadWarning is not null) Status = store.LoadWarning;
@@ -177,7 +199,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Keyboard.UpdateSettings(settings);
         Controller.UpdateSettings(settings);
         saveTimer.Stop(); saveTimer.Start();
-        foreach (var property in new[] { nameof(Enabled), nameof(EnabledLabel), nameof(ShowOverlay), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts) }) Raise(property);
+        foreach (var property in new[] { nameof(Enabled), nameof(EnabledLabel), nameof(ShowOverlay), nameof(AnimateOverlay), nameof(YandexMediaKeys),
+            nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication) }) Raise(property);
         UpdateSummary();
     }
 
@@ -197,6 +220,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (disposed) return;
         lastState = state;
+        if (settings.TargetMode != state.TargetMode || settings.FocusedApplicationKey != state.FocusedApplicationKey
+            || settings.FocusedApplicationName != state.FocusedApplicationName)
+        {
+            settings = settings with { TargetMode = state.TargetMode, FocusedApplicationKey = state.FocusedApplicationKey, FocusedApplicationName = state.FocusedApplicationName };
+            saveTimer.Stop(); saveTimer.Start();
+            Raise(nameof(CurrentTargetName)); Raise(nameof(SingleApplication));
+        }
         var fresh = state.Sessions.Select(s => new KnownApplication(s.ApplicationKey, s.ApplicationName, s.ExecutablePath)).DistinctBy(a => a.Key).ToArray();
         var known = settings.KnownApplications.Concat(fresh).DistinctBy(a => a.Key, StringComparer.OrdinalIgnoreCase).ToList();
         if (known.Count != settings.KnownApplications.Count)
@@ -222,6 +252,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (synchronizing) return;
                 var keys = Applications.Where(a => a.IsSelected).Select(a => a.Key).ToList();
                 UpdateGroup(g => g with { Applications = keys });
+                if (settings.TargetMode == VolumeTargetMode.Application) Change(settings with { TargetMode = VolumeTargetMode.Group });
                 ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications));
             };
             Applications.Add(item);
@@ -240,8 +271,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateSummary()
     {
-        var selected = Applications.Where(a => settings.ActiveGroup.Includes(a.Key)).ToArray();
-        var sessions = lastState?.Sessions.Where(s => settings.ActiveGroup.Includes(s.ApplicationKey)).ToArray() ?? [];
+        var selected = Applications.Where(a => settings.ActiveVolumeTarget.Includes(a.Key)).ToArray();
+        var sessions = lastState?.Sessions.Where(s => settings.ActiveVolumeTarget.Includes(s.ApplicationKey)).ToArray() ?? [];
         GroupVolume = sessions.Length == 0 ? "—" : sessions.All(s => s.Muted) ? "Mute" : $"{Math.Round(sessions.Min(s => s.Volume) * 100)}%";
         SelectionSummary = selected.Length == 0 ? "Приложения не выбраны" : string.Join(", ", selected.Select(a => a.Name));
     }
@@ -325,7 +356,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (disposed) return;
         disposed = true;
-        Keyboard.Dispose(); Controller.Dispose(); keyTimer.Stop(); Save();
+        Keyboard.Dispose(); Media?.Dispose(); Controller.Dispose(); keyTimer.Stop(); Save();
     }
 }
 

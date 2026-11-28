@@ -6,6 +6,8 @@
 
 Windows-тесты проверяют сохранение настроек, повреждённый JSON, неподдерживаемую схему и замену файла без незавершённого временного файла.
 
+Дополнительно проверяются идентичность Яндекс Музыки, отказ от браузерных медиасессий, циклический выбор приложений, модификаторы и независимость медиакоманд от выбранной цели громкости.
+
 WPF smoke-проверка запускает настоящее окно, проверяет выбор приложений, поиск, примеры режимов, отдельные сочетания, конфликты назначений и обе темы. Она также сохраняет отрисовку основных страниц.
 
 ```powershell
@@ -18,9 +20,14 @@ KnobMixer.exe --smoke-test C:\Temp\knobmixer-ui.json
 
 ```powershell
 dotnet build tests/KnobMixer.Diagnostics/KnobMixer.Diagnostics.csproj -c Release
-./tests/KnobMixer.Diagnostics/bin/Release/net10.0-windows/KnobMixer.Diagnostics.exe --integration C:\Temp\knobmixer-audio.json
-./tests/KnobMixer.Diagnostics/bin/Release/net10.0-windows/KnobMixer.Diagnostics.exe --hook-test C:\Temp\knobmixer-keys.json
+./tests/KnobMixer.Diagnostics/bin/Release/net10.0-windows10.0.19041.0/KnobMixer.Diagnostics.exe --integration C:\Temp\knobmixer-audio.json
+./tests/KnobMixer.Diagnostics/bin/Release/net10.0-windows10.0.19041.0/KnobMixer.Diagnostics.exe --hook-test C:\Temp\knobmixer-keys.json
+./tests/KnobMixer.Diagnostics/bin/Release/net10.0-windows10.0.19041.0/KnobMixer.Diagnostics.exe --cycle-integration C:\Temp\knobmixer-cycle.json
 ```
+
+Проверка клавиатурного перехвата обрабатывает только синтетические события своего стенда и не захватывает физический ввод. Проверка переключения создаёт два приложения с бесшумными сессиями и подтверждает, что после выбора регулировка и mute затрагивают только выбранное приложение.
+
+`--media-snapshot` выводит доступные медиасессии. `--media-test` требует открытую Яндекс Музыку, переключает воспроизведение и возвращает исходное состояние. Эта проверка временно меняет слышимое воспроизведение и запускается вручную.
 
 Для интеграционной проверки необходим активный аудиовыход Windows. Она не запускается автоматически на облачных runners без аудиоустройств.
 

@@ -3,7 +3,8 @@ using KnobMixer.Core;
 
 namespace KnobMixer.Windows;
 
-public enum ControlInputKind { VolumeUp, VolumeDown, ToggleMute, GroupMute, ApplicationMute, DuckStart, DuckEnd, Learned, Captured }
+public enum ControlInputKind { VolumeUp, VolumeDown, ToggleMute, GroupMute, ApplicationMute, DuckStart, DuckEnd, Learned, Captured,
+    NextTrack, PreviousTrack, TogglePlayback, PausePlayback, CycleForward, CycleBackward, CommitApplication }
 public sealed record ControlInput(ControlInputKind Kind, int VirtualKey = 0, string? GroupId = null,
     ApplicationShortcut? Application = null, Shortcut? Shortcut = null, string? Token = null);
 
@@ -17,13 +18,17 @@ public sealed class KeyboardRouter : IDisposable
     private readonly Dictionary<int, DateTime> releasedCandidates = [];
     private MixerSettings settings;
     private IntPtr hook;
+    private bool cycling;
+    private DateTime? cycleReleaseSince;
+    private readonly bool injectedOnly;
+    private ShortcutModifiers injectedModifiers;
     public bool Learning { get; set; }
     public bool CapturingShortcut { get; set; }
     public event Action<ControlInput>? InputReceived;
 
-    public KeyboardRouter(MixerSettings settings, Action<Action> dispatch)
+    public KeyboardRouter(MixerSettings settings, Action<Action> dispatch, bool injectedOnly = false)
     {
-        this.settings = settings;
+        this.settings = settings; this.injectedOnly = injectedOnly;
         this.dispatch = dispatch;
         callback = OnKeyboard;
         hook = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0);
@@ -41,14 +46,21 @@ public sealed class KeyboardRouter : IDisposable
     private IntPtr OnKeyboard(int code, IntPtr message, IntPtr data)
     {
         if (code < 0) return CallNextHookEx(hook, code, message, data);
+        if (injectedOnly && (Marshal.ReadInt32(data, 8) & 0x10) == 0) return CallNextHookEx(hook, code, message, data);
         var key = Marshal.ReadInt32(data);
         var type = message.ToInt32();
         var down = type is 0x100 or 0x104;
         var up = type is 0x101 or 0x105;
         if (!down && !up) return CallNextHookEx(hook, code, message, data);
+        if (injectedOnly && IsModifier(key))
+        {
+            if (down) injectedModifiers |= ModifierForKey(key);
+            else injectedModifiers &= ~ModifierForKey(key);
+        }
         if (up && IsModifier(key))
         {
             var released = ModifierForKey(key);
+            if (cycling && released == settings.CycleModifier) CommitCycle();
             foreach (var pair in held.ToArray())
             {
                 if (!pair.Value.Any(a => a.Shortcut?.Modifiers.HasFlag(released) == true)) continue;
@@ -75,11 +87,20 @@ public sealed class KeyboardRouter : IDisposable
             if (down && swallowed.Add(key)) Emit(new(ControlInputKind.Learned, key, Shortcut: shortcut));
             return new(1);
         }
+        if (settings.YandexMediaKeys && key is >= 0xB0 and <= 0xB3)
+        {
+            if (down && swallowed.Add(key)) Emit(new(key switch
+            {
+                0xB0 => ControlInputKind.NextTrack,
+                0xB1 => ControlInputKind.PreviousTrack,
+                0xB2 => ControlInputKind.PausePlayback,
+                _ => ControlInputKind.TogglePlayback
+            }, key));
+            return new(1);
+        }
         if (!settings.Enabled) return CallNextHookEx(hook, code, message, data);
         if (down)
         {
-            var rotation = shortcut == settings.Knob.Increase || shortcut == settings.Knob.Decrease;
-            if (swallowed.Contains(key) && !rotation) return new(1);
             var actions = Match(shortcut);
             if (actions.Count > 0)
             {
@@ -90,16 +111,26 @@ public sealed class KeyboardRouter : IDisposable
                 }
                 return new(1);
             }
-            if (rotation || shortcut == settings.Knob.Mute)
+            if (settings.ApplicationCycling && (ApplicationCycler.Matches(shortcut, settings.Knob.Increase, settings.CycleModifier)
+                || ApplicationCycler.Matches(shortcut, settings.Knob.Decrease, settings.CycleModifier)))
+            {
+                cycling = true; cycleReleaseSince = null; swallowed.Add(key);
+                Emit(new(key == settings.Knob.Increase.VirtualKey ? ControlInputKind.CycleForward : ControlInputKind.CycleBackward, key));
+                return new(1);
+            }
+            var increase = MatchesKnob(shortcut, settings.Knob.Increase);
+            var decrease = MatchesKnob(shortcut, settings.Knob.Decrease);
+            var rotation = increase || decrease;
+            if (swallowed.Contains(key) && !rotation) return new(1);
+            if (rotation || MatchesKnob(shortcut, settings.Knob.Mute))
             {
                 var firstDown = swallowed.Add(key);
                 if (rotation || firstDown)
-                    Emit(new(shortcut == settings.Knob.Increase ? ControlInputKind.VolumeUp
-                        : shortcut == settings.Knob.Decrease ? ControlInputKind.VolumeDown : ControlInputKind.ToggleMute, key));
+                    Emit(new(increase ? ControlInputKind.VolumeUp : decrease ? ControlInputKind.VolumeDown : ControlInputKind.ToggleMute, key));
                 return new(1);
             }
         }
-        return CallNextHookEx(hook, code, message, data);
+        return injectedOnly && IsModifier(key) ? new(1) : CallNextHookEx(hook, code, message, data);
     }
 
     private List<ControlInput> Match(Shortcut shortcut)
@@ -123,6 +154,12 @@ public sealed class KeyboardRouter : IDisposable
 
     public void ReleaseMissingKeys()
     {
+        if (cycling)
+        {
+            if ((CurrentModifiers() & settings.CycleModifier) != 0) cycleReleaseSince = null;
+            else if (cycleReleaseSince is null) cycleReleaseSince = DateTime.UtcNow;
+            else if (DateTime.UtcNow - cycleReleaseSince > TimeSpan.FromMilliseconds(600)) CommitCycle();
+        }
         foreach (var pair in held.ToArray())
         {
             if ((GetAsyncKeyState(pair.Key) & 0x8000) != 0) { releasedCandidates.Remove(pair.Key); continue; }
@@ -137,12 +174,20 @@ public sealed class KeyboardRouter : IDisposable
 
     public void ReleaseHeld()
     {
+        if (cycling) CommitCycle();
         foreach (var action in held.Values.SelectMany(a => a)) Emit(action with { Kind = ControlInputKind.DuckEnd });
         held.Clear();
         releasedCandidates.Clear();
     }
 
+    private void CommitCycle()
+    {
+        cycling = false; cycleReleaseSince = null; Emit(new(ControlInputKind.CommitApplication));
+    }
+
     private static bool IsModifier(int key) => key is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5;
+    private static bool MatchesKnob(Shortcut input, Shortcut binding) => input == binding
+        || binding.Modifiers == ShortcutModifiers.None && input.VirtualKey is >= 0xAD and <= 0xAF && input.VirtualKey == binding.VirtualKey;
     private static ShortcutModifiers ModifierForKey(int key) => key switch
     {
         0x10 or 0xA0 or 0xA1 => ShortcutModifiers.Shift,
@@ -150,8 +195,9 @@ public sealed class KeyboardRouter : IDisposable
         0x12 or 0xA4 or 0xA5 => ShortcutModifiers.Alt,
         _ => ShortcutModifiers.Windows
     };
-    private static ShortcutModifiers CurrentModifiers()
+    private ShortcutModifiers CurrentModifiers()
     {
+        if (injectedOnly) return injectedModifiers;
         var value = ShortcutModifiers.None;
         if ((GetAsyncKeyState(0x12) & 0x8000) != 0) value |= ShortcutModifiers.Alt;
         if ((GetAsyncKeyState(0x11) & 0x8000) != 0) value |= ShortcutModifiers.Control;

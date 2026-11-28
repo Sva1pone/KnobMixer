@@ -56,15 +56,17 @@ public partial class App : Application
             : smoke ? Path.Combine(Path.GetTempPath(), "KnobMixer.Smoke") : null;
         var store = new SettingsStore(data);
         var settings = smoke ? new MixerSettings() : store.Load();
-        if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false };
+        if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false, YandexMediaKeys = !smoke };
         ThemeService.Apply(settings.Theme);
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
         { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
-        model = new(store, settings, Dispatcher, review || smoke);
+        model = new(store, settings, Dispatcher, review || smoke, !smoke);
         window = new(model); MainWindow = window;
         overlay = new(); overlay.ChooseRequested += ShowMain;
         model.ThemeChanged += ThemeService.Apply;
-        model.FeedbackReceived += feedback => { if (model.ShowOverlay) overlay.Display(feedback); };
+        model.FeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Display(feedback); } };
+        model.MediaFeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
+        model.SelectionFeedbackReceived += selection => { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
         CreateTray();
         var activationThread = new Thread(() =>
         {
@@ -94,9 +96,11 @@ public partial class App : Application
     {
         if (model is null) return;
         var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
-        tray = new() { Icon = icon, Text = "KnobMixer", Visible = true };
+        var version = typeof(App).Assembly.GetName().Version?.ToString(3);
+        tray = new() { Icon = icon, Text = "KnobMixer " + version, Visible = true };
         tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(ShowMain);
         var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("KnobMixer " + version) { Enabled = false });
         menu.Items.Add("Открыть KnobMixer", null, (_, _) => Dispatcher.BeginInvoke(ShowMain));
         var enabled = new System.Windows.Forms.ToolStripMenuItem("Крутилка включена") { Checked = model.Enabled };
         enabled.Click += (_, _) => { model.Enabled = !model.Enabled; enabled.Checked = model.Enabled; };

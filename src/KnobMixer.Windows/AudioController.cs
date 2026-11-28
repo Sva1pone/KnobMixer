@@ -4,8 +4,10 @@ using KnobMixer.Core;
 namespace KnobMixer.Windows;
 
 public sealed record ControllerState(IReadOnlyList<SessionInfo> Sessions, string Status, IReadOnlyList<string> MutedTargets,
-    IReadOnlyList<string> DuckTargets, int SelectedSessionCount);
-public sealed record Feedback(string GroupId, string Label, OperationResult Result);
+    IReadOnlyList<string> DuckTargets, int SelectedSessionCount, VolumeTargetMode TargetMode = VolumeTargetMode.Group,
+    string? FocusedApplicationKey = null, string? FocusedApplicationName = null);
+public enum AudioFeedbackKind { Volume, Muted, Restored, Ducked }
+public sealed record Feedback(string GroupId, string Label, OperationResult Result, AudioFeedbackKind Kind = AudioFeedbackKind.Volume);
 
 public sealed class AudioController : IDisposable
 {
@@ -17,9 +19,11 @@ public sealed class AudioController : IDisposable
     private MixerSettings settings;
     private string status = "Готово к настройке";
     private volatile bool disposed;
+    private IReadOnlyList<ApplicationChoice> lastChoices = [];
 
     public event Action<ControllerState>? StateChanged;
     public event Action<Feedback>? FeedbackReady;
+    public event Action<ApplicationSelection>? SelectionReady;
 
     public AudioController(MixerSettings settings)
     {
@@ -44,7 +48,7 @@ public sealed class AudioController : IDisposable
     public void ChangeVolume(int direction) => Post(() => WithSessions(sessions =>
     {
         if (!settings.Enabled) return;
-        var group = settings.ActiveGroup;
+        var group = settings.ActiveVolumeTarget;
         var result = engine.ChangeVolume(sessions, group, direction);
         status = result.Message;
         FeedbackReady?.Invoke(new(group.Id, group.Name, result));
@@ -68,7 +72,7 @@ public sealed class AudioController : IDisposable
             engine.SetEffects(sessions, effects.Values.ToArray());
             var result = VolumeEngine.Describe(sessions.Where(s => group.Includes(s.ApplicationKey)).ToArray(), group.Name);
             status = result.Message;
-            FeedbackReady?.Invoke(new(group.Id, group.Name, result));
+            FeedbackReady?.Invoke(new(group.Id, group.Name, result, result.Muted ? AudioFeedbackKind.Muted : AudioFeedbackKind.Restored));
         });
     }
 
@@ -84,7 +88,7 @@ public sealed class AudioController : IDisposable
             engine.SetEffects(sessions, effects.Values.ToArray());
             var result = VolumeEngine.Describe(sessions.Where(s => group.Includes(s.ApplicationKey)).ToArray(), group.Name);
             status = "Приглушение: " + group.Name;
-            FeedbackReady?.Invoke(new(group.Id, group.Name, result with { Message = status }));
+            FeedbackReady?.Invoke(new(group.Id, group.Name, result with { Message = status }, AudioFeedbackKind.Ducked));
         });
     });
 
@@ -96,14 +100,49 @@ public sealed class AudioController : IDisposable
             var group = previous.Group;
             var result = VolumeEngine.Describe(sessions.Where(s => group.Includes(s.ApplicationKey)).ToArray(), group.Name);
             status = result.Message;
-            FeedbackReady?.Invoke(new(group.Id, group.Name, result));
+            FeedbackReady?.Invoke(new(group.Id, group.Name, result, AudioFeedbackKind.Restored));
         });
     });
     public void ClearApplicationMute(string key) => Post(() => { effects.Remove("app-mute:" + key); Refresh(); });
     public void RestoreAll() => Post(() => { effects.Clear(); status = "Прежние уровни громкости и состояния mute восстановлены"; Refresh(); });
     public void RequestRefresh() => Post(Refresh);
 
-    private VolumeGroup FindGroup(string? id) => settings.Groups.FirstOrDefault(g => g.Id == id) ?? settings.ActiveGroup;
+    public void CycleApplication(int direction) => Post(() => WithSessions(sessions =>
+    {
+        lastChoices = ApplicationCycler.Candidates(sessions.OfType<AudioSession>().GroupBy(s => s.ApplicationKey)
+            .Select(g => new ApplicationChoice(g.Key, g.First().ApplicationName, g.Min(s => s.Volume), g.All(s => s.Muted),
+                g.Any(s => s.Playing), g.First().ExecutablePath)));
+        var current = settings.TargetMode == VolumeTargetMode.Application ? settings.FocusedApplicationKey
+            : settings.ActiveGroup.Applications.Count == 1 && !settings.ActiveGroup.ExcludeSelected ? settings.ActiveGroup.Applications[0] : null;
+        var choice = ApplicationCycler.Move(lastChoices, current, direction);
+        if (choice is not null)
+        {
+            settings = settings with { TargetMode = VolumeTargetMode.Application, FocusedApplicationKey = choice.Key, FocusedApplicationName = choice.Name };
+            status = "Выбрано приложение: " + choice.Name;
+        }
+        else status = "Приложений со звуком пока нет. Включите воспроизведение.";
+        SelectionReady?.Invoke(new(lastChoices, choice?.Key, false, settings.CycleModifier));
+    }));
+
+    public void CommitApplication() => Post(() => WithSessions(sessions =>
+    {
+        lastChoices = lastChoices.Select(choice =>
+        {
+            var live = sessions.Where(s => s.ApplicationKey == choice.Key).ToArray();
+            return live.Length == 0 ? choice : choice with { Volume = live.Min(s => s.Volume), Muted = live.All(s => s.Muted) };
+        }).ToArray();
+        SelectionReady?.Invoke(new(lastChoices, settings.FocusedApplicationKey, true, settings.CycleModifier));
+    }));
+
+    public void UseGroup() => Post(() =>
+    {
+        settings = settings with { TargetMode = VolumeTargetMode.Group };
+        status = "Крутилка управляет группой: " + settings.ActiveGroup.Name;
+        Refresh();
+    });
+
+    private VolumeGroup FindGroup(string? id) => id is null ? settings.ActiveVolumeTarget
+        : settings.Groups.FirstOrDefault(g => g.Id == id) ?? settings.ActiveVolumeTarget;
 
     private void Post(Action command)
     {
@@ -145,7 +184,8 @@ public sealed class AudioController : IDisposable
         StateChanged?.Invoke(new(batch.Sessions.Select(s => s.Snapshot()).ToArray(), status,
             effects.Where(e => e.Value.Mute).Select(e => e.Key).ToArray(),
             effects.Where(e => e.Value.Multiplier < 1).Select(e => e.Key).ToArray(),
-            batch.Sessions.Count(s => settings.ActiveGroup.Includes(s.ApplicationKey))));
+            batch.Sessions.Count(s => settings.ActiveVolumeTarget.Includes(s.ApplicationKey)), settings.TargetMode,
+            settings.FocusedApplicationKey, settings.FocusedApplicationName));
     }
 
     public void Dispose()

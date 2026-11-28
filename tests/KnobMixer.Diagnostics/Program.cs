@@ -20,7 +20,14 @@ internal static class Program
         {
             try
             {
-                object report = args.FirstOrDefault() == "--integration" ? VerifyAudio() : Snapshot();
+                object report = args.FirstOrDefault() switch
+                {
+                    "--integration" => VerifyAudio(),
+                    "--cycle-integration" => VerifyApplicationCycling(),
+                    "--media-test" => VerifyMediaPlayback(),
+                    "--media-snapshot" => YandexMediaController.InspectAsync().GetAwaiter().GetResult(),
+                    _ => Snapshot()
+                };
                 var json = JsonSerializer.Serialize(report, SettingsStore.JsonOptions);
                 if (args.Length > 1) File.WriteAllText(args[1], json);
                 else Console.WriteLine(json);
@@ -38,6 +45,107 @@ internal static class Program
         var backend = new CoreAudioBackend();
         using var batch = backend.OpenSessions();
         return new { sessions = batch.Sessions.Select(s => s.Snapshot()).ToArray(), endpoints = backend.ReadEndpoints() };
+    }
+
+    private static object VerifyMediaPlayback()
+    {
+        using var media = new YandexMediaController();
+        using var completed = new AutoResetEvent(false);
+        var feedback = new List<MediaFeedback>();
+        media.FeedbackReady += value =>
+        {
+            if (value.Command is null) return;
+            lock (feedback) feedback.Add(value);
+            completed.Set();
+        };
+        for (var attempt = 0; media.Current is null && attempt < 50; attempt++) Thread.Sleep(100);
+        var initial = media.Current ?? throw new InvalidOperationException("Yandex Music session is unavailable");
+        try
+        {
+            media.Request(MediaCommand.TogglePlayback);
+            if (!completed.WaitOne(10000)) throw new TimeoutException("Playback command timed out");
+            if (!feedback[0].Success || media.Current?.Playing == initial.Playing)
+                throw new InvalidOperationException("Yandex Music did not change playback state");
+        }
+        finally
+        {
+            if (media.Current?.Playing != initial.Playing)
+            {
+                completed.Reset();
+                media.Request(MediaCommand.TogglePlayback);
+                if (!completed.WaitOne(10000) || media.Current?.Playing != initial.Playing)
+                    throw new InvalidOperationException("Playback state could not be restored");
+            }
+        }
+        return new { success = true, restored = true, feedback = feedback.Select(f => new
+            { f.Command, f.Success, Before = f.Previous?.Title, After = f.Current?.Title, Playing = f.Current?.Playing }) };
+    }
+
+    private static object VerifyApplicationCycling()
+    {
+        var backend = new CoreAudioBackend();
+        var executable = Environment.ProcessPath ?? throw new InvalidOperationException("No executable path");
+        var alias = Path.Combine(Path.GetDirectoryName(executable)!, "KnobMixer.Fixture-" + Guid.NewGuid().ToString("N") + ".exe");
+        File.Copy(executable, alias);
+        Process? first = null;
+        Process? second = null;
+        var checks = new List<string>();
+        try
+        {
+            first = Process.Start(new ProcessStartInfo(executable, "--fixture") { CreateNoWindow = true, UseShellExecute = false })!;
+            second = Process.Start(new ProcessStartInfo(alias, "--fixture") { CreateNoWindow = true, UseShellExecute = false })!;
+            var firstKey = Path.GetFileName(executable).ToUpperInvariant();
+            var secondKey = Path.GetFileName(alias).ToUpperInvariant();
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                using var pending = backend.OpenSessions();
+                if (pending.Sessions.Any(s => s.ApplicationKey == firstKey) && pending.Sessions.Any(s => s.ApplicationKey == secondKey)) break;
+                Thread.Sleep(250);
+            }
+            using var batch = backend.OpenSessions();
+            var a = batch.Sessions.Single(s => s.ApplicationKey == firstKey);
+            var b = batch.Sessions.Single(s => s.ApplicationKey == secondKey);
+            a.Volume = .2; b.Volume = .6; a.Muted = false; b.Muted = false;
+            var endpoints = backend.ReadEndpoints();
+            var others = batch.Sessions.Where(s => s.ApplicationKey != firstKey && s.ApplicationKey != secondKey).Select(s => s.Snapshot()).ToArray();
+            using var selected = new AutoResetEvent(false);
+            using var changed = new AutoResetEvent(false);
+            ApplicationSelection? selection = null;
+            using (var controller = new AudioController(new() { Enabled = true, Groups = [new() { Applications = [firstKey, secondKey] }] }))
+            {
+                controller.SelectionReady += value => { selection = value; selected.Set(); };
+                controller.FeedbackReady += _ => changed.Set();
+                for (var attempt = 0; attempt < batch.Sessions.Count + 2; attempt++)
+                {
+                    selected.Reset(); controller.CycleApplication(1);
+                    if (!selected.WaitOne(5000)) throw new TimeoutException("Application selection timed out");
+                    if (selection?.SelectedKey == secondKey) break;
+                }
+                Check(selection?.SelectedKey == secondKey, "Cycle reaches the requested live application", checks);
+                selected.Reset(); controller.CommitApplication();
+                Check(selected.WaitOne(5000) && selection?.Committed == true, "Modifier release commits application selection", checks);
+                controller.ChangeVolume(1);
+                Check(changed.WaitOne(5000) && Math.Abs(a.Volume - .2) < .001 && Math.Abs(b.Volume - .62) < .001,
+                    "Plain rotation changes only the committed application", checks);
+                changed.Reset(); controller.ToggleMute();
+                Check(changed.WaitOne(5000) && !a.Muted && b.Muted, "Knob press mutes only the selected application", checks);
+                changed.Reset(); controller.ToggleMute();
+                Check(changed.WaitOne(5000) && !a.Muted && !b.Muted, "Second press restores the selected application", checks);
+            }
+            Check(endpoints.SequenceEqual(backend.ReadEndpoints()), "Application cycling preserves master volume", checks);
+            Check(others.All(before => batch.Sessions.Any(s => s.Snapshot() == before)), "Application cycling preserves other applications", checks);
+            return new { success = true, checks };
+        }
+        finally
+        {
+            foreach (var process in new[] { first, second })
+            {
+                if (process is null) continue;
+                if (!process.HasExited) { process.Kill(); process.WaitForExit(5000); }
+                process.Dispose();
+            }
+            File.Delete(alias);
+        }
     }
 
     private static void PlaySilentFixture()
@@ -159,7 +267,7 @@ internal static class Program
         dispatcher.CreateControl();
         List<ControlInput> events = [];
         var group = new VolumeGroup { Id = "music", DuckShortcut = new(0x44, ShortcutModifiers.Control | ShortcutModifiers.Alt) };
-        using var router = new KeyboardRouter(new MixerSettings { Groups = [group] }, a => dispatcher.BeginInvoke(a));
+        using var router = new KeyboardRouter(new MixerSettings { Groups = [group] }, a => dispatcher.BeginInvoke(a), injectedOnly: true);
         router.InputReceived += events.Add;
         using var timer = new System.Windows.Forms.Timer { Interval = 350 };
         var step = 0;
@@ -184,12 +292,22 @@ internal static class Program
                     keybd_event(0x12, 0, 2, 0); keybd_event(0x11, 0, 2, 0); break;
                 case 9:
                     router.CapturingShortcut = false;
+                    router.UpdateSettings(new() { Enabled = false });
+                    Press(0xB0); Press(0xB1); Press(0xB3); Press(0xB2); break;
+                case 10:
+                    router.UpdateSettings(new() { Groups = [group] });
+                    keybd_event(0x11, 0, 0, 0); Press(0xAF); Press(0xAE); keybd_event(0x11, 0, 2, 0); break;
+                case 11:
                     var kinds = events.Select(e => e.Kind).ToArray();
                     var success = kinds.Contains(ControlInputKind.VolumeDown) && kinds.Contains(ControlInputKind.VolumeUp)
                         && kinds.Contains(ControlInputKind.ToggleMute) && kinds.Contains(ControlInputKind.DuckStart)
                         && kinds.Contains(ControlInputKind.DuckEnd) && events.Any(e => e.Kind == ControlInputKind.Learned && e.VirtualKey == 0x7C)
                         && events.Any(e => e.Kind == ControlInputKind.VolumeUp && e.VirtualKey == 0x7C)
-                        && events.Any(e => e.Kind == ControlInputKind.Captured && e.Shortcut == new KnobMixer.Core.Shortcut(0x4B, ShortcutModifiers.Control | ShortcutModifiers.Alt));
+                        && events.Any(e => e.Kind == ControlInputKind.Captured && e.Shortcut == new KnobMixer.Core.Shortcut(0x4B, ShortcutModifiers.Control | ShortcutModifiers.Alt))
+                        && kinds.Contains(ControlInputKind.NextTrack) && kinds.Contains(ControlInputKind.PreviousTrack)
+                        && kinds.Contains(ControlInputKind.TogglePlayback) && kinds.Contains(ControlInputKind.PausePlayback)
+                        && kinds.Contains(ControlInputKind.CycleForward) && kinds.Contains(ControlInputKind.CycleBackward)
+                        && kinds.Contains(ControlInputKind.CommitApplication);
                     File.WriteAllText(output, JsonSerializer.Serialize(new { success, events }, SettingsStore.JsonOptions));
                     Environment.ExitCode = success ? 0 : 1;
                     timer.Stop(); context.ExitThread(); break;
