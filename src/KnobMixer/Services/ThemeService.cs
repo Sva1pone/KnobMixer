@@ -28,9 +28,12 @@ public static class ThemeService
             ["TextBrush"] = "#29272E", ["MutedBrush"] = "#716B78", ["AccentBrush"] = "#8270AA", ["AccentTextBrush"] = "#FCFBFD"
         };
         foreach (var pair in colors) resources[pair.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Value));
-        resources["WindowBackdropBrush"] = Gradient(dark ? "#413B4B" : "#F9F7FD", dark ? "#36323F" : "#F3F0F9", 40);
-        resources["SidebarBrush"] = Gradient(dark ? "#484050" : "#F1EDF8", dark ? "#38333F" : "#FAF8FD", 90);
-        resources["BindingSurfaceBrush"] = Gradient(dark ? "#51475C" : "#F4EFFB", dark ? "#45404F" : "#FAF8FD", 90);
+        resources["WindowBackdropBrush"] = Gradient(dark ? "#34323D" : "#F9F7FC", dark ? "#3E3B47" : "#F4F1F8", 50);
+        resources["SidebarBrush"] = Gradient(dark ? "#3D3A46" : "#F3F0F8", dark ? "#3C3945" : "#F7F4FB", 90);
+        resources["BindingSurfaceBrush"] = Gradient(dark ? "#4C4856" : "#F2EEF8", dark ? "#45424E" : "#F5F2F9", 90);
+        resources["ChromeBrush"] = Gradient(dark ? "#302E38" : "#EBE8F2", dark ? "#36343F" : "#F0EDF5", 0);
+        resources["StepBrush"] = Gradient(dark ? "#8E80B3" : "#DCD0F2", dark ? "#A391C5" : "#C9B9E7", 90);
+        resources["StepTextBrush"] = dark ? Brushes.White : new SolidColorBrush(Color.FromRgb(56, 44, 84));
         resources["NavSelectedBrush"] = Gradient(dark ? "#756285" : "#E4D9F5", dark ? "#655172" : "#EDE3F9", 90);
         resources["PrimaryBrush"] = Gradient(dark ? "#C4AEE0" : "#A68ACE", dark ? "#AD8EC7" : "#8A65B4", 90);
         resources["ButtonRimBrush"] = Gradient(dark ? "#D7C7E9" : "#C4ACDE", dark ? "#8A739F" : "#815AA9", 90);
@@ -42,6 +45,9 @@ public static class ThemeService
             resources["AccentBrush"] = SystemColors.HighlightBrush;
             resources["PrimaryBrush"] = SystemColors.HighlightBrush;
             resources["WindowBackdropBrush"] = resources["SidebarBrush"] = resources["BindingSurfaceBrush"] = SystemColors.WindowBrush;
+            resources["ChromeBrush"] = SystemColors.WindowBrush;
+            resources["StepBrush"] = SystemColors.HighlightBrush;
+            resources["StepTextBrush"] = SystemColors.HighlightTextBrush;
             resources["NavSelectedBrush"] = SystemColors.HighlightBrush;
             resources["AccentTextBrush"] = SystemColors.HighlightTextBrush;
         }

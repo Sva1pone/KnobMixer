@@ -5,7 +5,7 @@
     <Grid Margin="30,22,30,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <StackPanel><TextBlock Text="Плашка на вашем экране" Style="{StaticResource PageTitle}" /><TextBlock Text="Настройте, как выглядит и где появляется подсказка на экране." Style="{StaticResource SecondaryText}" FontSize="15" Margin="0,0,0,20" /></StackPanel>
-        <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="22" /><ColumnDefinition Width="300" /></Grid.ColumnDefinitions>
+        <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="47*" /><ColumnDefinition Width="22" /><ColumnDefinition Width="53*" /></Grid.ColumnDefinitions>
             <TabControl SelectedIndex="{Binding OverlayTab}">
                 <TabItem Header="Вид">
                     <ScrollViewer><StackPanel Margin="0,0,8,0">
@@ -67,7 +67,7 @@
                     <StackPanel>
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Предпросмотр на экране" IsChecked="{Binding LiveOverlayPreview}" FontSize="15" FontWeight="SemiBold" />
                         <TextBlock Text="Это та же плашка, что появляется при управлении звуком. Перетащите, чтобы выбрать место на экране." Style="{StaticResource SecondaryText}" FontSize="14" LineHeight="21" Margin="0,14,0,16" />
-                        <controls:DesktopPreview OverlayImage="{Binding OverlayPreviewImage}" Height="236" />
+                        <controls:DesktopPreview OverlayImage="{Binding OverlayPreviewImage}" Height="276" />
                         <ComboBox SelectedIndex="{Binding PreviewActionIndex}" FontSize="13" Margin="0,12,0,0" AutomationProperties.Name="Действие предпросмотра"><ComboBoxItem Content="Громкость" /><ComboBoxItem Content="Переключение трека" /><ComboBoxItem Content="Выбор приложения" /></ComboBox>
                         <Button Content="Показать действие" Command="{Binding PreviewOverlayCommand}" Margin="0,9,0,0" FontSize="13" />
                     </StackPanel>

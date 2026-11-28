@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:KnobMixer.Controls">
-    <ScrollViewer Padding="30,22,30,20">
+    <ScrollViewer Padding="30,18,30,20">
         <StackPanel MaxWidth="890">
             <TextBlock Text="Звук под рукой" Style="{StaticResource PageTitle}" FontSize="42" />
             <TextBlock Text="Крутилка управляет нужным приложением. Остальной звук остаётся на месте." FontSize="16" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="24" />
@@ -26,18 +26,18 @@
                 </Grid>
             </Border>
             <Button Command="{Binding OpenControlCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" FontSize="16" Padding="22,11"><TextBlock Text="Настроить управление" Foreground="{DynamicResource AccentTextBrush}" /></Button>
-            <TextBlock Text="Как это работает" FontSize="27" FontWeight="SemiBold" Margin="0,26,0,18" />
+            <TextBlock Text="Как это работает" FontSize="27" FontWeight="SemiBold" Margin="0,28,0,18" />
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="26" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.08*" /><ColumnDefinition Width="26" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal"><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource SoftBrush}" Margin="0,0,12,0"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Выберите приложение" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
-                    <TextBlock Text="{Binding CycleInstruction}" Style="{StaticResource SecondaryText}" FontSize="15" Margin="0,9,0,14" MinHeight="47" LineHeight="22" />
-                    <Image Source="/Assets/Guides/selection.png" MaxWidth="344" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="170" AutomationProperties.Name="Настоящая плашка выбора приложения KnobMixer"><Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.26" Color="#302237" /></Image.Effect></Image>
+                    <StackPanel Orientation="Horizontal"><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource StepBrush}" Margin="0,0,16,0"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource StepTextBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Выберите приложение" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+                    <TextBlock Text="{Binding CycleInstruction}" Style="{StaticResource SecondaryText}" FontSize="15" Margin="48,8,0,16" MinHeight="49" LineHeight="22" />
+                    <Image Source="/Assets/Guides/selection.png" Margin="34,0,6,0" MaxWidth="332" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="170" AutomationProperties.Name="Настоящая плашка выбора приложения KnobMixer"><Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.26" Color="#302237" /></Image.Effect></Image>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                    <StackPanel Orientation="Horizontal"><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource SoftBrush}" Margin="0,0,12,0"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Настройте звук" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
-                    <TextBlock Text="Поверните крутилку, чтобы изменить громкость выбранного приложения." Style="{StaticResource SecondaryText}" FontSize="15" Margin="0,9,0,14" MinHeight="47" LineHeight="22" />
-                    <Image Source="/Assets/Guides/volume.png" MaxWidth="344" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="170" AutomationProperties.Name="Настоящая плашка громкости KnobMixer"><Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.26" Color="#302237" /></Image.Effect></Image>
+                    <StackPanel Orientation="Horizontal"><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource StepBrush}" Margin="0,0,16,0"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource StepTextBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Настройте звук" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+                    <TextBlock Text="Поверните крутилку, чтобы изменить громкость выбранного приложения." Style="{StaticResource SecondaryText}" FontSize="15" Margin="48,8,0,16" MinHeight="49" LineHeight="22" />
+                    <Image Source="/Assets/Guides/volume.png" Margin="34,0,6,0" MaxWidth="332" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="170" AutomationProperties.Name="Настоящая плашка громкости KnobMixer"><Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.26" Color="#302237" /></Image.Effect></Image>
                 </StackPanel>
             </Grid>
             <Button Command="{Binding OpenOverlayCommand}" Style="{StaticResource QuietButton}" HorizontalAlignment="Center" Margin="0,18,0,0"><StackPanel Orientation="Horizontal"><TextBlock Text="Настроить плашку" Foreground="{DynamicResource AccentBrush}" TextDecorations="Underline" FontSize="15" /><Path Data="M0,0 L5,5 0,10" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Width="6" Height="11" Margin="12,0,0,0" VerticalAlignment="Center" /></StackPanel></Button>

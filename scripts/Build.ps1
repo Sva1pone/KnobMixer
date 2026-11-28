@@ -1,11 +1,11 @@
 param(
-    [string]$Version = '0.3.1',
+    [string]$Version = '0.3.2',
     [string]$Dotnet = 'dotnet',
     [string]$IsccPath,
     [switch]$SkipTests
 )
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must have the form 0.3.1' }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must have the form 0.3.2' }
 $repositoryDirectory = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $publishDirectory = Join-Path $repositoryDirectory 'artifacts\publish\win-x64'
 $releaseDirectory = Join-Path $repositoryDirectory 'artifacts\release'

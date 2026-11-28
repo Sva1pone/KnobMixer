@@ -33,16 +33,25 @@ public sealed class OverlayMotionSurface : FrameworkElement
         var ambient = new RadialGradientBrush(Color.FromArgb(35, AccentColor.R, AccentColor.G, AccentColor.B), Colors.Transparent)
             { Center = new(.07, .12), GradientOrigin = new(.07, .12), RadiusX = .8, RadiusY = .9 };
         context.DrawRectangle(ambient, null, new Rect(0, 0, ActualWidth, ActualHeight));
-        var wave = new StreamGeometry();
-        using (var path = wave.Open())
+        var crest = new StreamGeometry();
+        var wavePhase = Energy * Math.Sin(Phase * Math.PI * 2) * direction;
+        var bottom = ActualHeight;
+        var width = ActualWidth;
+        using (var path = crest.Open())
         {
-            path.BeginFigure(new(ActualWidth * .48, ActualHeight), true, true);
-            path.BezierTo(new(ActualWidth * .7, ActualHeight * .63), new(ActualWidth * .81, ActualHeight * .9),
-                new(ActualWidth, ActualHeight * .89), true, false);
-            path.LineTo(new(ActualWidth, ActualHeight), true, false);
+            path.BeginFigure(new(width * .30, bottom + .5), false, false);
+            path.BezierTo(new(width * .57, bottom + 2), new(width * (.70 + .09 * wavePhase), bottom - 25),
+                new(width * (.82 + .08 * wavePhase), bottom - 21), true, false);
+            path.BezierTo(new(width * .91, bottom - 19), new(width * .94, bottom - 10),
+                new(width, bottom - 7), true, false);
         }
-        var waveFill = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(58, AccentColor.R, AccentColor.G, AccentColor.B), 90);
-        context.DrawGeometry(waveFill, new Pen(new SolidColorBrush(Color.FromArgb(75, AccentColor.R, AccentColor.G, AccentColor.B)), .7), wave);
+        for (var layer = 5; layer >= 1; layer--)
+        {
+            var tint = Color.FromArgb((byte)(layer == 1 ? 135 : 24), AccentColor.R, AccentColor.G, AccentColor.B);
+            var sheen = new LinearGradientBrush(Colors.Transparent, tint, 0);
+            sheen.GradientStops.Add(new(tint, .78));
+            context.DrawGeometry(null, new Pen(sheen, layer * 1.4), crest);
+        }
         if (Energy < .001) return;
         var fraction = Phase - Math.Floor(Phase);
         var center = direction > 0 ? fraction * 1.6 - .3 : 1.3 - fraction * 1.6;

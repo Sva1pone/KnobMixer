@@ -28,7 +28,8 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Grid Grid.Column="1" Margin="0,32,0,0">
+        <Border Grid.Column="1" Background="{DynamicResource ChromeBrush}" Height="40" VerticalAlignment="Top" />
+        <Grid Grid.Column="1" Margin="0,40,0,0">
             <views:WelcomeView Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=0}" />
             <views:ControlView Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=1}" />
             <views:OverlayEditorView Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=2}" />

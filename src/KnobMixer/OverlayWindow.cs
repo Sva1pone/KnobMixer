@@ -249,6 +249,11 @@ public sealed class OverlayWindow : Window
                 Background = new LinearGradientBrush(Color.FromArgb(105, palette.Accent.R, palette.Accent.G, palette.Accent.B), Color.FromArgb(45, palette.Accent.R, palette.Accent.G, palette.Accent.B), 0),
                 BorderBrush = new SolidColorBrush(Color.FromArgb(100, palette.Accent.R, palette.Accent.G, palette.Accent.B)), BorderThickness = new(1), RenderTransform = travel };
             list.Children.Add(highlight);
+            highlight.Child = new Border
+            {
+                Width = 3, CornerRadius = new(2), Background = Accent,
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new(3, 4, 0, 4)
+            };
             if (Animate && oldRow >= 0 && !selection.Committed && !captureMode)
                 travel.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(oldRow * rowHeight, targetRow * rowHeight, TimeSpan.FromMilliseconds(190)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             var rows = new StackPanel(); list.Children.Add(rows); panel.Children.Add(list);
@@ -260,7 +265,13 @@ public sealed class OverlayWindow : Window
                 if (image is not null) row.Children.Add(new Image { Source = image, Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Left });
                 else row.Children.Add(Label("♪", 19, active ? Accent : Secondary));
                 var name = Label(app.Name, 12, White, active ? FontWeights.SemiBold : FontWeights.Normal); Grid.SetColumn(name, 1); row.Children.Add(name);
-                var level = Label(app.Muted ? "Mute" : $"{Math.Round(app.Volume * 100)}%", 12, active ? Accent : Secondary); level.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(level, 2); row.Children.Add(level);
+                FrameworkElement indicator = active
+                    ? new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,6 L5,10 12,2"),
+                        Stroke = White, StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round, VerticalAlignment = VerticalAlignment.Center }
+                    : Label(app.Muted ? "Mute" : $"{Math.Round(app.Volume * 100)}%", 12, Secondary);
+                indicator.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid.SetColumn(indicator, 2); row.Children.Add(indicator);
                 rows.Children.Add(new Border { Child = row, Height = rowHeight - 2, Padding = new(8, 4, 8, 4), Margin = new(0, 0, 0, 2), Background = Brushes.Transparent });
             }
         }

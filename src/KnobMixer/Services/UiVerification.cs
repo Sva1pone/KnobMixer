@@ -68,7 +68,9 @@ public static class UiVerification
                         Verify(Find<Button>(window).Any(b => b.Command == model.PreviewOverlayCommand && b.IsVisible), "Editor exposes action previews", checks);
                         model.OverlayWidth = 260; model.OverlayScale = 80; model.OverlayVolumeSeconds = .5;
                         Verify(Math.Abs(liveOverlay.Width - 232) < 1, "Editor updates actual overlay width and scale immediately", checks);
-                        Shot(window, "overlay-appearance"); model.OverlayTab = 1;
+                        Shot(window, "overlay-appearance");
+                        model.ThemeIndex = 1; Shot(window, "overlay-light"); model.ThemeIndex = 2;
+                        model.OverlayTab = 1;
                         model.OverlayAnchorIndex = (int)OverlayAnchor.Center; model.SetOverlayOffsets(0, 0);
                         originalBounds = liveOverlay.ScreenBounds; break;
                     case 8:
