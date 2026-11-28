@@ -13,10 +13,11 @@ public sealed class OverlayMotionSurface : FrameworkElement
     public double Energy { get => (double)GetValue(EnergyProperty); set => SetValue(EnergyProperty, value); }
     private int direction = 1;
     private Color color = Color.FromRgb(185, 166, 211);
+    public Color AccentColor { get; set; } = Color.FromRgb(191, 164, 222);
 
     public void Respond(int turn, double intensity, bool muted, bool animate)
     {
-        direction = turn < 0 ? -1 : 1; color = muted ? Color.FromRgb(210, 161, 180) : Color.FromRgb(185, 166, 211);
+        direction = turn < 0 ? -1 : 1; color = muted ? Color.FromRgb(210, 161, 180) : AccentColor;
         if (!animate || intensity <= 0) { BeginAnimation(EnergyProperty, null); Energy = 0; return; }
         var frames = new DoubleAnimationUsingKeyFrames();
         frames.KeyFrames.Add(new LinearDoubleKeyFrame(Energy, KeyTime.FromTimeSpan(TimeSpan.Zero)));
@@ -28,10 +29,24 @@ public sealed class OverlayMotionSurface : FrameworkElement
 
     protected override void OnRender(DrawingContext context)
     {
-        if (Energy < .001 || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        var ambient = new RadialGradientBrush(Color.FromArgb(35, AccentColor.R, AccentColor.G, AccentColor.B), Colors.Transparent)
+            { Center = new(.07, .12), GradientOrigin = new(.07, .12), RadiusX = .8, RadiusY = .9 };
+        context.DrawRectangle(ambient, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        var wave = new StreamGeometry();
+        using (var path = wave.Open())
+        {
+            path.BeginFigure(new(ActualWidth * .48, ActualHeight), true, true);
+            path.BezierTo(new(ActualWidth * .7, ActualHeight * .63), new(ActualWidth * .81, ActualHeight * .9),
+                new(ActualWidth, ActualHeight * .89), true, false);
+            path.LineTo(new(ActualWidth, ActualHeight), true, false);
+        }
+        var waveFill = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(58, AccentColor.R, AccentColor.G, AccentColor.B), 90);
+        context.DrawGeometry(waveFill, new Pen(new SolidColorBrush(Color.FromArgb(75, AccentColor.R, AccentColor.G, AccentColor.B)), .7), wave);
+        if (Energy < .001) return;
         var fraction = Phase - Math.Floor(Phase);
         var center = direction > 0 ? fraction * 1.6 - .3 : 1.3 - fraction * 1.6;
-        var illumination = Color.FromArgb((byte)Math.Clamp(60 * Energy * Math.Sin(fraction * Math.PI), 0, 255), color.R, color.G, color.B);
+        var illumination = Color.FromArgb((byte)Math.Clamp(100 * Energy * Math.Sin(fraction * Math.PI), 0, 255), color.R, color.G, color.B);
         var beam = new RadialGradientBrush(illumination, Colors.Transparent) { Center = new(center, .6), GradientOrigin = new(center, .6), RadiusX = .55, RadiusY = 1.2 };
         context.DrawRectangle(beam, null, new Rect(0, 0, ActualWidth, ActualHeight));
         for (var ribbon = 0; ribbon < 3; ribbon++)

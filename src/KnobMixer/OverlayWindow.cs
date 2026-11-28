@@ -12,9 +12,10 @@ namespace KnobMixer;
 
 public sealed class OverlayWindow : Window
 {
-    private static readonly Brush White = new SolidColorBrush(Color.FromRgb(243, 238, 247));
-    private static readonly Brush Secondary = new SolidColorBrush(Color.FromRgb(194, 185, 204));
-    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(185, 166, 211));
+    private Brush White = new SolidColorBrush(Color.FromRgb(247, 242, 251));
+    private Brush Secondary = new SolidColorBrush(Color.FromRgb(218, 208, 227));
+    private Brush Accent = new SolidColorBrush(Color.FromRgb(191, 164, 222));
+    private OverlayPalette palette = OverlayPalette.From(new() { Theme = OverlayTheme.Dark });
     private readonly Border card;
     private readonly Grid body = new() { Margin = new(13, 12, 13, 12) };
     private readonly OverlayMotionSurface motion = new() { IsHitTestVisible = false };
@@ -48,8 +49,13 @@ public sealed class OverlayWindow : Window
     private string previewKind = "volume";
     private string? previewTrackIdentity;
     private string? previousSelectionKey;
+    private byte[]? cachedArtworkBytes;
+    private ImageSource? cachedArtwork;
+    public Func<string, ImageSource?>? ApplicationIconProvider { get; set; }
+    public Func<IReadOnlyList<ApplicationChoice>>? PreviewApplicationsProvider { get; set; }
     public bool PreviewPinned => pinnedPreview;
     public event Action<int, int>? PlacementChanged;
+    public event Action<ImageSource>? PreviewRendered;
     public Func<MediaTrack?>? MediaProvider { get; set; }
     public bool AnimationsEnabled { get; set; } = true;
     private bool Animate => AnimationsEnabled && SystemParameters.ClientAreaAnimation;
@@ -71,24 +77,30 @@ public sealed class OverlayWindow : Window
         previewGrip = Label("Предпросмотр · перетащите", 10, Accent, margin: new(13, 10, 13, 0));
         previewGrip.Visibility = Visibility.Collapsed; composition.Children.Add(previewGrip);
         Grid.SetRow(body, 1); composition.Children.Add(body);
-        composition.SizeChanged += (_, _) => composition.Clip = new RectangleGeometry(new Rect(composition.RenderSize), 15, 15);
+        composition.SizeChanged += (_, _) => composition.Clip = new RectangleGeometry(new Rect(composition.RenderSize), card.CornerRadius.TopLeft - 1, card.CornerRadius.TopLeft - 1);
         card.Child = composition; Content = card;
         timer = new() { Interval = TimeSpan.FromSeconds(1.65) };
         timer.Tick += (_, _) => FadeOut();
         playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-        playbackTimer.Tick += (_, _) => RefreshTimeline(); playbackTimer.Start();
+        playbackTimer.Tick += (_, _) => { RefreshTimeline(); PublishPreview(); }; playbackTimer.Start();
         MouseEnter += (_, _) => timer.Stop(); MouseLeave += (_, _) => { if (IsVisible && !selecting && !pinnedPreview) timer.Start(); };
         PreviewMouseLeftButtonDown += BeginDrag; PreviewMouseMove += MoveDrag; PreviewMouseLeftButtonUp += EndDrag;
         LostMouseCapture += (_, _) => FinishDrag();
         Closed += (_, _) => { closed = true; generation++; timer.Stop(); playbackTimer.Stop(); };
+        ApplySettings(new());
     }
 
     public void ApplySettings(OverlaySettings value)
     {
         settings = value.Normalize();
+        palette = OverlayPalette.From(settings); White = new SolidColorBrush(palette.Text); Secondary = new SolidColorBrush(palette.Secondary); Accent = new SolidColorBrush(palette.Accent);
         Width = settings.Width * settings.ScalePercent / 100d + 24;
         card.LayoutTransform = new ScaleTransform(settings.ScalePercent / 100d, settings.ScalePercent / 100d);
-        card.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(settings.OpacityPercent * 255d / 100), 64, 61, 71));
+        card.Background = palette.Surface(settings.OpacityPercent);
+        card.BorderBrush = new LinearGradientBrush(Color.FromArgb(170, palette.Rim.R, palette.Rim.G, palette.Rim.B), Color.FromArgb(80, palette.Rim.R, palette.Rim.G, palette.Rim.B), 90);
+        card.CornerRadius = new(settings.Shape == OverlayShape.Rounded ? 19 : 10);
+        previewGrip.Foreground = Accent; motion.AccentColor = palette.Accent;
+        motion.InvalidateVisual(); ring.InvalidateVisual();
         if (!IsVisible) return;
         if (lastVolume is { } volume) Display(volume);
         else if (lastMedia is { } media) DisplayMedia(media);
@@ -100,7 +112,12 @@ public sealed class OverlayWindow : Window
         previewKind = kind; previewTrackIdentity = track?.Identity ?? MediaProvider?.Invoke()?.Identity; preview = true; selecting = false;
         if (kind == "track") DisplayMedia(new(null, new("Предыдущий трек", "Исполнитель", "Альбом", true),
             track is { HasTitle: true } ? track : new("Пример трека", "Исполнитель", "Альбом", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Сейчас играет", TrackChanged: true));
-        else if (kind == "selection") DisplaySelection(new([new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true)], "music", false));
+        else if (kind == "selection")
+        {
+            var choices = PreviewApplicationsProvider?.Invoke();
+            choices = choices is { Count: > 0 } ? choices.Take(3).ToArray() : [new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true), new("chat", "Discord", .5, false, true)];
+            DisplaySelection(new(choices, choices[0].Key, false));
+        }
         else Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"])));
     }
 
@@ -119,45 +136,59 @@ public sealed class OverlayWindow : Window
     public void Display(Feedback feedback)
     {
         if (closed || selecting) return;
-        var direction = feedback.Result.Volume < lastVolume?.Result.Volume ? -1 : 1;
+        var previous = lastVolume;
+        var direction = feedback.Result.Volume < previous?.Result.Volume ? -1 : 1;
         lastVolume = feedback; lastMedia = null; lastSelection = null; timelineProgress = null; timelineText = null;
-        var grid = new Grid(); grid.ColumnDefinitions.Add(new() { Width = new(56) }); grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        DetachRing(); grid.Children.Add(ring);
-        ring.SetLevel(feedback.Result.Volume ?? 0, feedback.Result.Muted, Animate);
-        ring.Respond(direction, Animate);
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 0, 0) };
-        Grid.SetColumn(stack, 1); grid.Children.Add(stack);
-        var action = !feedback.Result.Changed ? "Регулировка недоступна" : feedback.Kind switch
-        {
-            AudioFeedbackKind.Muted => "Звук выключен",
-            AudioFeedbackKind.Restored => "Звук возвращён",
-            AudioFeedbackKind.Ducked => "Приглушение",
-            _ => feedback.Result.Muted ? "Звук выключен" : "Громкость"
-        };
         var track = settings.ShowTrackOnVolume && (preview || feedback.Label.Contains("Яндекс", StringComparison.OrdinalIgnoreCase)
             || feedback.Result.ApplicationNames?.Any(a => a.Contains("Яндекс", StringComparison.OrdinalIgnoreCase) || a.Contains("Yandex", StringComparison.OrdinalIgnoreCase)) == true)
             ? MediaProvider?.Invoke() : null;
-        stack.Children.Add(Label(feedback.Label + (track?.HasTitle == true ? " · " + action : ""), 10, Secondary));
-        stack.Children.Add(TrackTitle(track?.HasTitle == true ? track.Title : action));
-        if (track?.HasTitle == true && !string.IsNullOrWhiteSpace(track.Artist)) stack.Children.Add(Label(track.Artist, 11, Secondary, margin: new(0, 3, 0, 0)));
+        var effective = feedback.Result.Muted ? 0 : feedback.Result.Volume ?? 0;
+        var panel = new StackPanel();
+        var top = new Grid(); top.ColumnDefinitions.Add(new() { Width = new(56) }); top.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var artwork = (settings.ShowArtwork ? GetArtwork(track?.Artwork) : null) ?? ApplicationIconProvider?.Invoke(feedback.Result.ApplicationNames?.FirstOrDefault() ?? feedback.Label);
+        var art = new Grid { Width = 56, Height = 56 };
+        DetachRing(); ring.ShowLabel = false; ring.AccentColor = palette.Accent; ring.LabelBrush = White;
+        ring.SetLevel(effective, feedback.Result.Muted, Animate); ring.Respond(direction, Animate); art.Children.Add(ring);
+        if (!feedback.Result.Muted)
+        {
+            var cover = new Border { Width = 44, Height = 44, CornerRadius = new(8), Background = new SolidColorBrush(Color.FromArgb(65, palette.Accent.R, palette.Accent.G, palette.Accent.B)) };
+            cover.Child = artwork is not null ? new Image { Source = artwork, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 44, 44), 8, 8) }
+                : new NavigationIcon { Kind = "speaker", Width = 21, Height = 21, Foreground = White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            art.Children.Add(cover);
+        }
+        top.Children.Add(art);
+        var info = new StackPanel { Margin = new(11, 2, 7, 0), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(info, 1); top.Children.Add(info);
+        info.Children.Add(Label(feedback.Label, 13, White, FontWeights.SemiBold));
+        var action = !feedback.Result.Changed ? "Регулировка недоступна" : feedback.Kind switch
+        {
+            AudioFeedbackKind.Muted => "Звук выключен", AudioFeedbackKind.Restored => "Звук возвращён", AudioFeedbackKind.Ducked => "Приглушение", _ => "Громкость"
+        };
+        info.Children.Add(Label(track?.HasTitle == true ? track.Title : action, 12, Secondary, margin: new(0, 4, 0, 0)));
+        if (!string.IsNullOrWhiteSpace(track?.Artist)) info.Children.Add(Label(track.Artist, 10, Secondary, margin: new(0, 3, 0, 0)));
+        var percentage = Label(feedback.Result.Muted ? "Mute" : feedback.Result.Volume is null ? "—" : $"{Math.Round(effective * 100)}%", 16,
+            feedback.Result.Muted ? new SolidColorBrush(Color.FromRgb(220, 171, 192)) : White, FontWeights.SemiBold);
+        percentage.Margin = new(3, 0, 0, 0); Grid.SetColumn(percentage, 2); top.Children.Add(percentage); panel.Children.Add(top);
+        var levelRow = new Grid { Margin = new(0, 10, 0, 0) }; levelRow.ColumnDefinitions.Add(new() { Width = new(29) }); levelRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        levelRow.Children.Add(new NavigationIcon { Kind = feedback.Result.Muted ? "muted" : "speaker", Width = 17, Height = 17, Foreground = Secondary });
+        var level = new TrackProgress { Height = 7, VerticalAlignment = VerticalAlignment.Center, AccentColor = feedback.Result.Muted ? Color.FromRgb(212, 163, 184) : palette.Accent, Progress = effective };
+        if (Animate && !captureMode) level.BeginAnimation(TrackProgress.ProgressProperty, new DoubleAnimation(previous?.Result.Muted == true ? 0 : previous?.Result.Volume ?? 0, effective, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        Grid.SetColumn(level, 1); levelRow.Children.Add(level); panel.Children.Add(levelRow);
         if (!feedback.Result.Changed)
         {
-            var reason = Label(feedback.Result.Message, 11, Secondary, margin: new(0, 5, 0, 0));
-            reason.TextWrapping = TextWrapping.Wrap; stack.Children.Add(reason);
+            var reason = Label(feedback.Result.Message, 11, Secondary, margin: new(0, 10, 0, 0)); reason.TextWrapping = TextWrapping.Wrap; panel.Children.Add(reason);
             var choose = new Button { Content = "Выбрать приложения", Padding = new(8, 5, 8, 5), MinHeight = 28, Margin = new(0, 10, 0, 0), FontSize = 11 };
-            choose.Click += (_, _) => { Hide(); ChooseRequested?.Invoke(); }; stack.Children.Add(choose);
+            choose.Click += (_, _) => { Hide(); ChooseRequested?.Invoke(); }; panel.Children.Add(choose);
         }
-        SetBody(grid); Present(feedback.Result.Changed ? settings.VolumeSeconds : Math.Max(3, settings.VolumeSeconds));
+        SetBody(panel, feedback.Kind is AudioFeedbackKind.Muted or AudioFeedbackKind.Restored); Present(feedback.Result.Changed ? settings.VolumeSeconds : Math.Max(3, settings.VolumeSeconds));
         Respond(direction, feedback.Result.Muted);
     }
-
     public void DisplayMedia(MediaFeedback feedback)
     {
         if (closed) return;
         if (selecting) { deferredMedia = feedback; return; }
         lastMedia = feedback; lastVolume = null; lastSelection = null;
         var grid = new Grid(); grid.ColumnDefinitions.Add(new() { Width = new(settings.ShowArtwork ? 52 : 0) }); grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var artwork = DecodeArtwork(feedback.Current?.Artwork);
+        var artwork = GetArtwork(feedback.Current?.Artwork);
         var cover = new Border { Width = 52, Height = 52, CornerRadius = new(9), Background = new SolidColorBrush(Color.FromRgb(85, 76, 97)), ClipToBounds = true, VerticalAlignment = VerticalAlignment.Top };
         cover.Child = artwork is null ? new TextBlock { Text = "♪", FontSize = 26, Foreground = Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             : new Image { Source = artwork, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 52, 52), 9, 9) };
@@ -174,7 +205,7 @@ public sealed class OverlayWindow : Window
         timelineProgress = null; timelineText = null;
         if (settings.ShowTimeline && song?.Duration > TimeSpan.Zero)
         {
-            timelineProgress = new() { Height = 3, Margin = new(0, 9, 0, 5) };
+            timelineProgress = new() { Height = 6, Margin = new(0, 9, 0, 5), AccentColor = palette.Accent };
             timelineText = Label("", 10, Secondary); panel.Children.Add(timelineProgress); panel.Children.Add(timelineText); RefreshTimeline();
         }
         if (settings.ShowPreviousTrack && feedback.TrackChanged && feedback.Previous is { HasTitle: true } previous)
@@ -201,7 +232,7 @@ public sealed class OverlayWindow : Window
         lastSelection = selection; lastVolume = null; lastMedia = null; timelineProgress = null; timelineText = null;
         var panel = new StackPanel();
         var modifier = selection.Modifier == ShortcutModifiers.Control ? "Ctrl" : selection.Modifier == ShortcutModifiers.Alt ? "Alt" : "Shift";
-        panel.Children.Add(Label(selection.Committed ? "Приложение выбрано" : "Выберите приложение", 13, Accent, FontWeights.SemiBold));
+        if (settings.ShowHints) panel.Children.Add(Label(selection.Committed ? "Приложение выбрано" : "Выберите приложение", 12, Accent, FontWeights.SemiBold));
         var selectedIndex = selection.Applications.ToList().FindIndex(a => a.Key == selection.SelectedKey);
         if (selection.Applications.Count == 0)
             panel.Children.Add(Label("Включите звук в нужном приложении", 14, White, margin: new(0, 12, 0, 0)));
@@ -209,16 +240,17 @@ public sealed class OverlayWindow : Window
         {
             var visible = (selection.Committed ? selection.Applications.Where(a => a.Key == selection.SelectedKey)
                 : selection.Applications.Skip(Math.Clamp(selectedIndex - 2, 0, Math.Max(0, selection.Applications.Count - 5))).Take(5)).ToArray();
-            var list = new Grid { Height = visible.Length * 42, Margin = new(0, 6, 0, 0), ClipToBounds = true };
+            const int rowHeight = 34;
+            var list = new Grid { Height = visible.Length * rowHeight, ClipToBounds = true };
             var targetRow = Math.Max(0, Array.FindIndex(visible, a => a.Key == selection.SelectedKey));
             var oldRow = Array.FindIndex(visible, a => a.Key == previousSelectionKey);
-            var travel = new TranslateTransform(0, targetRow * 42);
-            var highlight = new Border { Height = 40, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new(8),
-                Background = new SolidColorBrush(Color.FromArgb(45, 185, 166, 211)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(80, 185, 166, 211)), BorderThickness = new(1), RenderTransform = travel };
+            var travel = new TranslateTransform(0, targetRow * rowHeight);
+            var highlight = new Border { Height = rowHeight - 2, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new(7),
+                Background = new LinearGradientBrush(Color.FromArgb(105, palette.Accent.R, palette.Accent.G, palette.Accent.B), Color.FromArgb(45, palette.Accent.R, palette.Accent.G, palette.Accent.B), 0),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(100, palette.Accent.R, palette.Accent.G, palette.Accent.B)), BorderThickness = new(1), RenderTransform = travel };
             list.Children.Add(highlight);
             if (Animate && oldRow >= 0 && !selection.Committed && !captureMode)
-                travel.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(oldRow * 42, targetRow * 42, TimeSpan.FromMilliseconds(190)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                travel.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(oldRow * rowHeight, targetRow * rowHeight, TimeSpan.FromMilliseconds(190)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             var rows = new StackPanel(); list.Children.Add(rows); panel.Children.Add(list);
             foreach (var app in visible)
             {
@@ -229,11 +261,11 @@ public sealed class OverlayWindow : Window
                 else row.Children.Add(Label("♪", 19, active ? Accent : Secondary));
                 var name = Label(app.Name, 12, White, active ? FontWeights.SemiBold : FontWeights.Normal); Grid.SetColumn(name, 1); row.Children.Add(name);
                 var level = Label(app.Muted ? "Mute" : $"{Math.Round(app.Volume * 100)}%", 12, active ? Accent : Secondary); level.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(level, 2); row.Children.Add(level);
-                rows.Children.Add(new Border { Child = row, Height = 40, Padding = new(8, 7, 8, 7), Margin = new(0, 0, 0, 2), Background = Brushes.Transparent });
+                rows.Children.Add(new Border { Child = row, Height = rowHeight - 2, Padding = new(8, 4, 8, 4), Margin = new(0, 0, 0, 2), Background = Brushes.Transparent });
             }
         }
         var hint = Label(selection.Committed ? "Крутилка теперь меняет его громкость" : modifier + " + крутилка · отпустите " + modifier + ", чтобы выбрать", 10, Secondary, margin: new(0, 9, 0, 0));
-        hint.TextWrapping = TextWrapping.Wrap; panel.Children.Add(hint);
+        hint.TextWrapping = TextWrapping.Wrap; if (settings.ShowHints) panel.Children.Add(hint);
         var oldIndex = selection.Applications.ToList().FindIndex(a => a.Key == previousSelectionKey);
         var turn = oldIndex >= 0 && selectedIndex < oldIndex ? -1 : 1;
         previousSelectionKey = selection.SelectedKey;
@@ -252,6 +284,7 @@ public sealed class OverlayWindow : Window
         offset.BeginAnimation(TranslateTransform.YProperty, null); offset.Y = 0;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, null); scale.BeginAnimation(ScaleTransform.ScaleYProperty, null); scale.ScaleX = scale.ScaleY = 1;
         Show(); UpdateLayout(); Position(); Dispatcher.BeginInvoke(Position, DispatcherPriority.Render);
+        PublishPreview();
         if (enter && Animate)
         {
             var duration = TimeSpan.FromMilliseconds(180);
@@ -402,6 +435,13 @@ public sealed class OverlayWindow : Window
         timelineText.Text = FormatTime(track.Position) + " / " + FormatTime(track.Duration) + (track.Playing ? "" : " · Пауза");
     }
 
+    private void PublishPreview()
+    {
+        if (!pinnedPreview || !IsVisible || ActualWidth < 1 || ActualHeight < 1) return;
+        var image = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth), (int)Math.Ceiling(ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        image.Render(this); image.Freeze(); PreviewRendered?.Invoke(image);
+    }
+
     internal Rect ScreenBounds
     {
         get
@@ -414,7 +454,7 @@ public sealed class OverlayWindow : Window
     internal double DpiScale => GetDpiForWindow(new WindowInteropHelper(this).Handle) / 96d;
 
     private static string FormatTime(TimeSpan value) => value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"m\:ss");
-    private static TextBlock TrackTitle(string title)
+    private TextBlock TrackTitle(string title)
     {
         var text = Label(title, 14, White, FontWeights.SemiBold, new(0, 4, 0, 0));
         text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 38; text.ToolTip = title; return text;
@@ -439,6 +479,12 @@ public sealed class OverlayWindow : Window
             image.DecodePixelWidth = 160; image.StreamSource = stream; image.EndInit(); image.Freeze(); return image;
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException) { return null; }
+    }
+
+    private ImageSource? GetArtwork(byte[]? bytes)
+    {
+        if (ReferenceEquals(bytes, cachedArtworkBytes)) return cachedArtwork;
+        cachedArtworkBytes = bytes; cachedArtwork = DecodeArtwork(bytes); return cachedArtwork;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Rectangle { public int Left, Top, Right, Bottom; }

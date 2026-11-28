@@ -126,12 +126,15 @@ public sealed class KeyboardRouter : IDisposable
             {
                 var firstDown = swallowed.Add(key);
                 if (rotation || firstDown)
-                    Emit(new(increase ? ControlInputKind.VolumeUp : decrease ? ControlInputKind.VolumeDown : ControlInputKind.ToggleMute, key));
+                    Emit(new(increase ? ControlInputKind.VolumeUp : decrease ? ControlInputKind.VolumeDown : PressInput(settings.PressAction), key));
                 return new(1);
             }
         }
         return injectedOnly && IsModifier(key) ? new(1) : CallNextHookEx(hook, code, message, data);
     }
+
+    public static ControlInputKind PressInput(KnobPressAction action) => action == KnobPressAction.TogglePlayback
+        ? ControlInputKind.TogglePlayback : ControlInputKind.ToggleMute;
 
     private List<ControlInput> Match(Shortcut shortcut)
     {

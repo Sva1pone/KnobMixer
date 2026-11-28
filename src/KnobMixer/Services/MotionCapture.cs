@@ -8,7 +8,9 @@ public static class MotionCapture
 {
     public static void Record(string path, Action<bool> complete)
     {
-        var overlay = new OverlayWindow { MediaProvider = () => new("Текущий трек", "Исполнитель", "", true) };
+        var media = new YandexMediaController();
+        var overlay = new OverlayWindow { MediaProvider = () => media.Current ?? new("Текущий трек", "Исполнитель", "", true) };
+        overlay.ApplySettings(new() { Theme = OverlayTheme.Dark });
         overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .2, false, ["Яндекс Музыка"])));
         var encoder = new GifBitmapEncoder();
         var frame = 0;
@@ -26,21 +28,21 @@ public static class MotionCapture
                 var canvas = new DrawingVisual();
                 using (var drawing = canvas.RenderOpen())
                 {
-                    drawing.DrawRectangle(new SolidColorBrush(Color.FromRgb(50, 49, 55)), null, new(0, 0, 384, 160));
-                    drawing.DrawImage(snapshot, new((384 - snapshot.Width) / 2, (160 - snapshot.Height) / 2, snapshot.Width, snapshot.Height));
+                    drawing.DrawRectangle(new SolidColorBrush(Color.FromRgb(50, 49, 55)), null, new(0, 0, 420, 220));
+                    drawing.DrawImage(snapshot, new((420 - snapshot.Width) / 2, (220 - snapshot.Height) / 2, snapshot.Width, snapshot.Height));
                 }
-                var bitmap = new RenderTargetBitmap(384, 160, 96, 96, PixelFormats.Pbgra32); bitmap.Render(canvas);
+                var bitmap = new RenderTargetBitmap(420, 220, 96, 96, PixelFormats.Pbgra32); bitmap.Render(canvas);
                 var frameMetadata = new BitmapMetadata("gif");
                 frameMetadata.SetQuery("/grctlext/Delay", (ushort)6); frameMetadata.SetQuery("/grctlext/Disposal", (byte)2);
                 encoder.Frames.Add(BitmapFrame.Create(bitmap, null, frameMetadata, null));
                 if (++frame < 54) return;
-                timer.Stop(); overlay.Close(); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                timer.Stop(); overlay.Close(); media.Dispose(); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 SaveTimedGif(encoder, path);
                 complete(true);
             }
             catch (Exception error)
             {
-                timer.Stop(); overlay.Close(); File.WriteAllText(Path.ChangeExtension(path, ".error.txt"), error.ToString()); complete(false);
+                timer.Stop(); overlay.Close(); media.Dispose(); File.WriteAllText(Path.ChangeExtension(path, ".error.txt"), error.ToString()); complete(false);
             }
         };
         timer.Start();

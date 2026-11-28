@@ -1,6 +1,9 @@
 namespace KnobMixer.Core;
 
 public enum OverlayAnchor { TopLeft, TopCenter, TopRight, CenterLeft, Center, CenterRight, BottomLeft, BottomCenter, BottomRight }
+public enum OverlayTheme { System, Light, Dark }
+public enum OverlayShape { Rounded, SoftRectangle }
+public enum OverlayAccent { Lavender, Blue, Rose }
 
 public sealed record OverlaySettings
 {
@@ -21,12 +24,19 @@ public sealed record OverlaySettings
     public bool ShowTrackOnVolume { get; init; } = true;
     public bool ShowAutomaticTrackChanges { get; init; } = true;
     public int MotionIntensityPercent { get; init; } = 65;
+    public OverlayTheme Theme { get; init; }
+    public OverlayShape Shape { get; init; }
+    public OverlayAccent Accent { get; init; }
+    public bool ShowHints { get; init; }
 
     public OverlaySettings Normalize() => this with
     {
         Width = Math.Clamp(Width, 220, 640), ScalePercent = Math.Clamp(ScalePercent, 60, 160),
         OpacityPercent = Math.Clamp(OpacityPercent, 50, 100),
         MotionIntensityPercent = Math.Clamp(MotionIntensityPercent, 0, 100),
+        Theme = Enum.IsDefined(Theme) ? Theme : OverlayTheme.System,
+        Shape = Enum.IsDefined(Shape) ? Shape : OverlayShape.Rounded,
+        Accent = Enum.IsDefined(Accent) ? Accent : OverlayAccent.Lavender,
         Anchor = Enum.IsDefined(Anchor) ? Anchor : OverlayAnchor.BottomCenter,
         Monitor = Math.Max(-2, Monitor), EdgeMargin = Math.Clamp(EdgeMargin, 0, 300),
         OffsetX = Math.Clamp(OffsetX, -3000, 3000), OffsetY = Math.Clamp(OffsetY, -3000, 3000),

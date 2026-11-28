@@ -14,7 +14,7 @@ public sealed class SettingsTests : IDisposable
         var store = new SettingsStore(directory);
         var settings = new MixerSettings
         {
-            ActiveGroupId = "game", Theme = AppTheme.Dark,
+            ActiveGroupId = "game", Theme = AppTheme.Dark, PressAction = KnobPressAction.TogglePlayback,
             Overlay = new() { Width = 270, ScalePercent = 85, Anchor = OverlayAnchor.TopRight, OffsetX = -35,
                 Monitor = 1, TrackSeconds = 6, ShowArtwork = false, ShowAutomaticTrackChanges = false, MotionIntensityPercent = 40 },
             Groups = [new() { Id = "game", Name = "Игра", StepPercent = 7, Policy = VolumePolicy.KeepDifference,
@@ -30,6 +30,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(settings.ActiveGroup.MuteShortcut, restored.ActiveGroup.MuteShortcut);
         Assert.Single(restored.ApplicationShortcuts);
         Assert.Equal(AppTheme.Dark, restored.Theme);
+        Assert.Equal(KnobPressAction.TogglePlayback, restored.PressAction);
         Assert.Equal(settings.Overlay, restored.Overlay);
     }
 

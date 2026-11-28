@@ -23,6 +23,7 @@
         <Setter Property="UseLayoutRounding" Value="True" />
     </Style>
     <Style TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style x:Key="SecondaryText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -48,12 +49,12 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.7" /></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.9" /><Setter TargetName="Chrome" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.96" ScaleY="0.96" /></Setter.Value></Setter></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.4" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -63,12 +64,13 @@
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonRimBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Effect"><Setter.Value><DropShadowEffect BlurRadius="13" ShadowDepth="3" Opacity="0.2" Color="#35263F" /></Setter.Value></Setter>
     </Style>
     <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        <Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="38" /><Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Margin" Value="0,0,0,10" />
     </Style>
     <Style x:Key="Surface" TargetType="Border">
@@ -80,29 +82,38 @@
         <Setter Property="Padding" Value="14,12" /><Setter Property="Margin" Value="0,0,0,6" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusStyle}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Chrome" CornerRadius="9" Padding="{TemplateBinding Padding}" Background="Transparent">
+            <Border x:Name="Chrome" CornerRadius="10" Padding="{TemplateBinding Padding}" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
                 <ContentPresenter VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SoftBrush}" /></Trigger>
-                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SoftBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource NavSelectedBrush}" /><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0,20,0,0" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><DockPanel>
+            <Border DockPanel.Dock="Top" HorizontalAlignment="Left" Background="{DynamicResource SoftBrush}" CornerRadius="8" Padding="3"><TabPanel IsItemsHost="True" /></Border>
+            <Border Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter ContentSource="SelectedContent" TextElement.Foreground="{DynamicResource TextBrush}" /></Border>
+        </DockPanel></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="17,10" /><Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="Padding" Value="18,8" /><Setter Property="Margin" Value="0" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusStyle}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
             <Border x:Name="Chrome" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="Header" ContentSource="Header" /></Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SoftBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter TargetName="Header" Property="TextElement.FontWeight" Value="SemiBold" /></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /><Setter TargetName="Header" Property="TextElement.FontWeight" Value="SemiBold" /></Trigger>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SoftBrush}" /></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="42" /><Setter Property="Height" Value="30" /><Setter Property="MinHeight" Value="30" /><Setter Property="Padding" Value="10,7" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
@@ -136,6 +147,19 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <Style x:Key="ToggleSwitch" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="MinHeight" Value="30" />
+        <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{StaticResource FocusStyle}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="44" /></Grid.ColumnDefinitions>
+                <ContentPresenter Margin="0,0,12,0" VerticalAlignment="Center" />
+                <Border x:Name="Track" Grid.Column="1" Width="38" Height="21" CornerRadius="10.5" Background="{DynamicResource LineBrush}" VerticalAlignment="Center">
+                    <Ellipse x:Name="Thumb" Width="17" Height="17" Fill="#FBF9FD" HorizontalAlignment="Left" Margin="2,0,0,0"><Ellipse.Effect><DropShadowEffect BlurRadius="3" ShadowDepth="1" Opacity="0.2" /></Ellipse.Effect></Ellipse>
+                </Border>
+            </Grid>
+            <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource PrimaryBrush}" /><Setter TargetName="Thumb" Property="Margin" Value="19,0,0,0" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

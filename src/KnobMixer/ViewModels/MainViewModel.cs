@@ -27,6 +27,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private int controlTab;
     private int overlayTab;
     private bool liveOverlayPreview = true;
+    private bool overlayFineSettingsExpanded;
+    public bool OverlayFineSettingsExpanded { get => overlayFineSettingsExpanded; set => Set(ref overlayFineSettingsExpanded, value); }
+    private System.Windows.Media.ImageSource? overlayPreviewImage;
+    public System.Windows.Media.ImageSource? OverlayPreviewImage { get => overlayPreviewImage; private set => Set(ref overlayPreviewImage, value); }
+    public void UpdateOverlayPreview(System.Windows.Media.ImageSource image) => OverlayPreviewImage = image;
     private volatile bool disposed;
     public bool IsReview { get; }
     public AudioController Controller { get; }
@@ -42,6 +47,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string SettingsPath => store.DirectoryPath;
     public string VersionLabel => "KnobMixer " + typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
     public string CurrentTargetName => settings.ActiveVolumeTarget.Name;
+    public System.Windows.Media.ImageSource? CurrentTargetIcon => Applications.FirstOrDefault(a => settings.ActiveVolumeTarget.Includes(a.Key))?.Icon;
+    public int OverlayThemeIndex { get => (int)settings.Overlay.Theme; set => UpdateOverlay(o => o with { Theme = (OverlayTheme)value }); }
+    public int OverlayShapeIndex { get => (int)settings.Overlay.Shape; set => UpdateOverlay(o => o with { Shape = (OverlayShape)value }); }
+    public int OverlayAccentIndex { get => (int)settings.Overlay.Accent; set => UpdateOverlay(o => o with { Accent = (OverlayAccent)value }); }
+    public bool OverlayHints { get => settings.Overlay.ShowHints; set => UpdateOverlay(o => o with { ShowHints = value }); }
+    public int OverlaySizeIndex
+    {
+        get => settings.Overlay.Width == 260 && settings.Overlay.ScalePercent == 90 ? 0
+            : settings.Overlay.Width == 300 && settings.Overlay.ScalePercent == 100 ? 1
+            : settings.Overlay.Width == 360 && settings.Overlay.ScalePercent == 110 ? 2 : 3;
+        set
+        {
+            if (value == 3) { OverlayFineSettingsExpanded = true; return; }
+            if (value == 0) UpdateOverlay(o => o with { Width = 260, ScalePercent = 90 });
+            else if (value == 1) UpdateOverlay(o => o with { Width = 300, ScalePercent = 100 });
+            else if (value == 2) UpdateOverlay(o => o with { Width = 360, ScalePercent = 110 });
+        }
+    }
     public bool SingleApplication => settings.TargetMode == VolumeTargetMode.Application;
     public string GroupVolume { get => groupVolume; private set => Set(ref groupVolume, value); }
     public string SelectionSummary { get => selectionSummary; private set => Set(ref selectionSummary, value); }
@@ -51,9 +74,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int ControlTab { get => controlTab; set => Set(ref controlTab, value); }
     public int OverlayTab { get => overlayTab; set => Set(ref overlayTab, value); }
     public bool LiveOverlayPreview { get => liveOverlayPreview; set { if (Set(ref liveOverlayPreview, value)) PreviewVisibilityChanged?.Invoke(); } }
+    private int previewActionIndex;
+    public int PreviewActionIndex
+    {
+        get => previewActionIndex;
+        set { if (Set(ref previewActionIndex, value)) OverlayPreviewRequested?.Invoke(value == 1 ? "track" : value == 2 ? "selection" : "volume"); }
+    }
     public string KnobIncreaseLabel => ShortcutText.Format(settings.Knob.Increase);
     public string KnobDecreaseLabel => ShortcutText.Format(settings.Knob.Decrease);
     public string KnobMuteLabel => ShortcutText.Format(settings.Knob.Mute);
+    public int KnobPressActionIndex
+    {
+        get => (int)settings.PressAction;
+        set
+        {
+            if (value is 0 or 1 && value != KnobPressActionIndex)
+                Change(settings with { PressAction = (KnobPressAction)value });
+        }
+    }
+    public string KnobPressLabel => settings.PressAction == KnobPressAction.TogglePlayback ? "Нажатие —\nпауза" : "Нажатие —\nmute";
     public string CycleModifierLabel => settings.CycleModifier == ShortcutModifiers.Control ? "Ctrl" : settings.CycleModifier == ShortcutModifiers.Alt ? "Alt" : "Shift";
     public string CycleBindingLabel => CycleModifierLabel + " + поворот";
     public string CycleInstruction => "Зажмите " + CycleModifierLabel + " и поверните крутилку, чтобы указать, чем управлять.";
@@ -147,6 +186,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand IncreaseCommand { get; }
     public RelayCommand DecreaseCommand { get; }
     public RelayCommand MuteCommand { get; }
+    public RelayCommand TestKnobPressCommand { get; }
     public RelayCommand AddGroupCommand { get; }
     public RelayCommand RemoveGroupCommand { get; }
     public RelayCommand AddApplicationCommand { get; }
@@ -204,6 +244,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IncreaseCommand = new(_ => Controller.ChangeVolume(1));
         DecreaseCommand = new(_ => Controller.ChangeVolume(-1));
         MuteCommand = new(_ => Controller.ToggleMute());
+        TestKnobPressCommand = new(_ => coordinator.Dispatch(new(KeyboardRouter.PressInput(this.settings.PressAction))));
         AddGroupCommand = new(_ => AddGroup());
         RemoveGroupCommand = new(_ => RemoveGroup(), _ => Groups.Count > 1);
         AddApplicationCommand = new(_ => ApplicationFileRequested?.Invoke());
@@ -224,7 +265,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OpenSettingsFolderCommand = new(_ => { Directory.CreateDirectory(store.DirectoryPath); Open(store.DirectoryPath); });
         OpenRepositoryCommand = new(_ => Open("https://github.com/Sva1pone/KnobMixer"));
         UseGroupCommand = new(_ => Controller.UseGroup());
-        PreviewOverlayCommand = new(kind => OverlayPreviewRequested?.Invoke(kind as string ?? "volume"));
+        PreviewOverlayCommand = new(kind => OverlayPreviewRequested?.Invoke(kind as string ?? (PreviewActionIndex == 1 ? "track" : PreviewActionIndex == 2 ? "selection" : "volume")));
         ResetOverlayCommand = new(_ => UpdateOverlay(_ => new()));
         OpenControlCommand = new(_ => { ControlTab = 0; Page = 1; if (!this.settings.SetupCompleted) SetupRequested?.Invoke(); });
         OpenOverlayCommand = new(_ => Page = 2);
@@ -243,7 +284,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         saveTimer.Stop(); saveTimer.Start();
         foreach (var property in new[] { nameof(Enabled), nameof(EnabledLabel), nameof(ShowOverlay), nameof(AnimateOverlay), nameof(YandexMediaKeys),
             nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication),
-            nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(CycleBindingLabel), nameof(CycleModifierLabel), nameof(CycleInstruction) }) Raise(property);
+            nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(KnobPressActionIndex), nameof(KnobPressLabel), nameof(CycleBindingLabel), nameof(CycleModifierLabel), nameof(CycleInstruction) }) Raise(property);
         UpdateSummary();
     }
 
@@ -261,7 +302,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         foreach (var property in new[] { nameof(OverlayWidth), nameof(OverlayScale), nameof(OverlayOpacity), nameof(OverlayAnchorIndex),
             nameof(OverlayMonitorIndex), nameof(OverlayMargin), nameof(OverlayOffsetX), nameof(OverlayOffsetY), nameof(OverlayVolumeSeconds),
             nameof(OverlayTrackSeconds), nameof(OverlayArtwork), nameof(OverlayAlbum), nameof(OverlayPrevious), nameof(OverlayTimeline), nameof(OverlayTrackOnVolume),
-            nameof(OverlayAutomaticTracks), nameof(OverlayMotionIntensity) }) Raise(property);
+            nameof(OverlayAutomaticTracks), nameof(OverlayMotionIntensity), nameof(OverlayThemeIndex), nameof(OverlayShapeIndex),
+            nameof(OverlayAccentIndex), nameof(OverlayHints), nameof(OverlaySizeIndex) }) Raise(property);
         OverlaySettingsChanged?.Invoke(value);
     }
 
@@ -332,6 +374,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var sessions = lastState?.Sessions.Where(s => settings.ActiveVolumeTarget.Includes(s.ApplicationKey)).ToArray() ?? [];
         GroupVolume = sessions.Length == 0 ? "—" : sessions.All(s => s.Muted) ? "Mute" : $"{Math.Round(sessions.Min(s => s.Volume) * 100)}%";
         SelectionSummary = selected.Length == 0 ? "Приложения не выбраны" : string.Join(", ", selected.Select(a => a.Name));
+        Raise(nameof(CurrentTargetIcon));
     }
 
     private void HandleInput(ControlInput input)

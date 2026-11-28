@@ -8,6 +8,7 @@ namespace KnobMixer.Services;
 public static class ThemeService
 {
     public static bool IsDark { get; private set; }
+    public static bool SystemIsDark => IsSystemDark();
     public static void Apply(AppTheme theme)
     {
         var dark = theme == AppTheme.Dark || theme == AppTheme.System && IsSystemDark();
@@ -27,17 +28,28 @@ public static class ThemeService
             ["TextBrush"] = "#29272E", ["MutedBrush"] = "#716B78", ["AccentBrush"] = "#8270AA", ["AccentTextBrush"] = "#FCFBFD"
         };
         foreach (var pair in colors) resources[pair.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Value));
-        resources["PrimaryBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#B9A6D3" : "#786393"));
+        resources["WindowBackdropBrush"] = Gradient(dark ? "#413B4B" : "#F9F7FD", dark ? "#36323F" : "#F3F0F9", 40);
+        resources["SidebarBrush"] = Gradient(dark ? "#484050" : "#F1EDF8", dark ? "#38333F" : "#FAF8FD", 90);
+        resources["BindingSurfaceBrush"] = Gradient(dark ? "#51475C" : "#F4EFFB", dark ? "#45404F" : "#FAF8FD", 90);
+        resources["NavSelectedBrush"] = Gradient(dark ? "#756285" : "#E4D9F5", dark ? "#655172" : "#EDE3F9", 90);
+        resources["PrimaryBrush"] = Gradient(dark ? "#C4AEE0" : "#A68ACE", dark ? "#AD8EC7" : "#8A65B4", 90);
+        resources["ButtonRimBrush"] = Gradient(dark ? "#D7C7E9" : "#C4ACDE", dark ? "#8A739F" : "#815AA9", 90);
+        resources["AccentTextBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#302339" : "#FFFFFF"));
         if (SystemParameters.HighContrast)
         {
             resources["PageBrush"] = resources["SurfaceBrush"] = resources["SoftBrush"] = SystemColors.WindowBrush;
             resources["TextBrush"] = resources["MutedBrush"] = resources["LineBrush"] = SystemColors.WindowTextBrush;
             resources["AccentBrush"] = SystemColors.HighlightBrush;
             resources["PrimaryBrush"] = SystemColors.HighlightBrush;
+            resources["WindowBackdropBrush"] = resources["SidebarBrush"] = resources["BindingSurfaceBrush"] = SystemColors.WindowBrush;
+            resources["NavSelectedBrush"] = SystemColors.HighlightBrush;
             resources["AccentTextBrush"] = SystemColors.HighlightTextBrush;
         }
         foreach (Window window in Application.Current.Windows) ApplyCaption(window);
     }
+
+    private static LinearGradientBrush Gradient(string first, string second, double angle)
+        => new((Color)ColorConverter.ConvertFromString(first), (Color)ColorConverter.ConvertFromString(second), angle);
 
     public static void ApplyCaption(Window window)
     {
@@ -47,6 +59,7 @@ public static class ThemeService
         DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
         var caption = IsDark ? 0x373132 : 0xF5F3F4;
         DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
+        var corners = 2; DwmSetWindowAttribute(handle, 33, ref corners, sizeof(int));
     }
 
     private static bool IsSystemDark()

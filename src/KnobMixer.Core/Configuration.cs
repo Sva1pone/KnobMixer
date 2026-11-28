@@ -2,6 +2,7 @@ namespace KnobMixer.Core;
 
 public enum VolumePolicy { AlignToQuietest, KeepDifference, RequireEqual }
 public enum ShortcutAction { ToggleMute, HoldToDuck }
+public enum KnobPressAction { ToggleMute, TogglePlayback }
 public enum AppTheme { System, Light, Dark }
 
 [Flags]
@@ -60,6 +61,7 @@ public sealed record MixerSettings
     public bool AnimateOverlay { get; init; } = true;
     public OverlaySettings Overlay { get; init; } = new();
     public bool YandexMediaKeys { get; init; } = true;
+    public KnobPressAction PressAction { get; init; }
     public bool ApplicationCycling { get; init; } = true;
     public ShortcutModifiers CycleModifier { get; init; } = ShortcutModifiers.Control;
     public VolumeTargetMode TargetMode { get; init; }
@@ -97,6 +99,7 @@ public sealed record MixerSettings
             Groups = groups,
             ActiveGroupId = groups.Any(g => g.Id == ActiveGroupId) ? ActiveGroupId : groups[0].Id,
             Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
+            PressAction = Enum.IsDefined(PressAction) ? PressAction : KnobPressAction.ToggleMute,
             Overlay = (Overlay ?? new()).Normalize(),
             Knob = Knob is { IsValid: true } ? Knob : new(),
             CycleModifier = CycleModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift

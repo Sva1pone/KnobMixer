@@ -298,6 +298,9 @@ internal static class Program
                     router.UpdateSettings(new() { Groups = [group] });
                     keybd_event(0x11, 0, 0, 0); Press(0xAF); Press(0xAE); keybd_event(0x11, 0, 2, 0); break;
                 case 11:
+                    router.UpdateSettings(new() { PressAction = KnobPressAction.TogglePlayback, YandexMediaKeys = false });
+                    Press(0xAD); break;
+                case 12:
                     var kinds = events.Select(e => e.Kind).ToArray();
                     var success = kinds.Contains(ControlInputKind.VolumeDown) && kinds.Contains(ControlInputKind.VolumeUp)
                         && kinds.Contains(ControlInputKind.ToggleMute) && kinds.Contains(ControlInputKind.DuckStart)
@@ -307,7 +310,9 @@ internal static class Program
                         && kinds.Contains(ControlInputKind.NextTrack) && kinds.Contains(ControlInputKind.PreviousTrack)
                         && kinds.Contains(ControlInputKind.TogglePlayback) && kinds.Contains(ControlInputKind.PausePlayback)
                         && kinds.Contains(ControlInputKind.CycleForward) && kinds.Contains(ControlInputKind.CycleBackward)
-                        && kinds.Contains(ControlInputKind.CommitApplication);
+                        && kinds.Contains(ControlInputKind.CommitApplication)
+                        && events.Count(e => e.VirtualKey == 0xAD && e.Kind == ControlInputKind.ToggleMute) == 1
+                        && events.Count(e => e.VirtualKey == 0xAD && e.Kind == ControlInputKind.TogglePlayback) == 1;
                     File.WriteAllText(output, JsonSerializer.Serialize(new { success, events }, SettingsStore.JsonOptions));
                     Environment.ExitCode = success ? 0 : 1;
                     timer.Stop(); context.ExitThread(); break;

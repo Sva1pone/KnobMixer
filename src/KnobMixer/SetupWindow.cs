@@ -59,7 +59,7 @@ public sealed class SetupWindow : Window
         if (stage == 0)
         {
             panel.Children.Add(new TextBlock { Text = "По очереди: поверните вправо, затем влево, затем нажмите. Во время проверки общая громкость не меняется.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 26) });
-            foreach (var (key, label) in new[] { (0xAF, "Поворот вправо · громче"), (0xAE, "Поворот влево · тише"), (0xAD, "Нажатие · выключить звук") })
+            foreach (var (key, label) in new[] { (0xAF, "Поворот вправо · громче"), (0xAE, "Поворот влево · тише"), (0xAD, "Нажатие на крутилку") })
             {
                 var learned = learning.Recorded.ContainsKey(key == 0xAF ? KnobAction.Increase : key == 0xAE ? KnobAction.Decrease : KnobAction.Mute);
                 var indicator = new TextBlock { Text = (learned ? "✓  " : "○  ") + label, FontSize = 17, Margin = new(16, 16, 0, 16) };
@@ -92,7 +92,7 @@ public sealed class SetupWindow : Window
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
             buttons.Children.Add(new Button { Content = "− Тише", Command = model.DecreaseCommand, Margin = new(0, 0, 12, 0) });
             buttons.Children.Add(new Button { Content = "+ Громче", Command = model.IncreaseCommand }); panel.Children.Add(buttons);
-            panel.Children.Add(new Button { Content = "Выключить / вернуть звук", Command = model.MuteCommand, Margin = new(0, 14, 0, 14) });
+            panel.Children.Add(new Button { Content = "Проверить нажатие", Command = model.TestKnobPressCommand, Margin = new(0, 14, 0, 14) });
             var state = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 18) };
             state.SetBinding(TextBlock.TextProperty, new Binding(nameof(MainViewModel.Status)) { Source = model }); panel.Children.Add(state);
             panel.Children.Add(new CheckBox { Content = "Запускать при входе в Windows" }.BindStartup(model));

@@ -18,6 +18,13 @@
                                     <StackPanel Grid.Column="1"><TextBlock Text="Влево" FontWeight="SemiBold" /><TextBlock Text="{Binding KnobDecreaseLabel}" Style="{StaticResource SecondaryText}" Margin="0,6,0,0" /></StackPanel>
                                     <StackPanel Grid.Column="2"><TextBlock Text="Нажатие" FontWeight="SemiBold" /><TextBlock Text="{Binding KnobMuteLabel}" Style="{StaticResource SecondaryText}" Margin="0,6,0,0" /></StackPanel>
                                 </Grid>
+                                <TextBlock Text="Действие при нажатии" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <ComboBox SelectedIndex="{Binding KnobPressActionIndex}" HorizontalAlignment="Left" MinWidth="275"
+                                          AutomationProperties.Name="Действие при нажатии на крутилку">
+                                    <ComboBoxItem Content="Выключить или вернуть звук" />
+                                    <ComboBoxItem Content="Пауза или продолжение музыки" />
+                                </ComboBox>
+                                <TextBlock Text="Пауза и продолжение работают в настольной Яндекс Музыке." Style="{StaticResource SecondaryText}" Margin="0,8,0,16" />
                                 <Button Content="Определить команды крутилки" Command="{Binding SetupCommand}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>

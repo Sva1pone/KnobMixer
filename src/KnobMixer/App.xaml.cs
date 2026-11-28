@@ -77,11 +77,18 @@ public partial class App : Application
         { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
         model = new(store, settings, Dispatcher, review || smoke, !smoke, smoke);
         window = new(model); MainWindow = window;
-        overlay = new() { MediaProvider = () => model.Media?.Current }; overlay.ApplySettings(settings.Overlay); overlay.ChooseRequested += ShowMain;
+        overlay = new() { MediaProvider = () => model.Media?.Current,
+            ApplicationIconProvider = name => model.Applications.FirstOrDefault(a => a.Name == name)?.Icon,
+            PreviewApplicationsProvider = () => model.Applications.Where(a => a.Available).OrderByDescending(a => model.Settings.ActiveVolumeTarget.Includes(a.Key))
+                .Take(3).Select(a => new ApplicationChoice(a.Key, a.Name, a.Volume / 100, a.Muted, true, a.ExecutablePath)).ToArray() };
+        overlay.ApplySettings(settings.Overlay);
+        overlay.ChooseRequested += () => { model.Page = 1; model.ControlTab = 1; ShowMain(); };
         overlay.PlacementChanged += model.SetOverlayOffsets;
-        void UpdatePreview() => overlay.SetPreviewPinned(window.IsVisible && model.Page == 2 && model.LiveOverlayPreview);
+        overlay.PreviewRendered += model.UpdateOverlayPreview;
+        void UpdatePreview() => overlay.SetPreviewPinned(window.IsVisible && window.WindowState != WindowState.Minimized && model.Page == 2 && model.LiveOverlayPreview);
         model.PreviewVisibilityChanged += UpdatePreview;
         window.IsVisibleChanged += (_, _) => UpdatePreview();
+        window.StateChanged += (_, _) => UpdatePreview();
         model.OverlaySettingsChanged += value => overlay.ApplySettings(value);
         model.OverlayPreviewRequested += kind => { model.LiveOverlayPreview = true; UpdatePreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Preview(kind, model.Media?.Current); };
         model.ThemeChanged += ThemeService.Apply;

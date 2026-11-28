@@ -13,8 +13,15 @@ public static class DesignAssets
         if (media is not null)
             for (var attempt = 0; media.Current is not { HasTitle: true } && attempt < 50; attempt++) Thread.Sleep(60);
         var track = media?.Current ?? new("Текущий трек", "Исполнитель", "", true);
-        var overlay = new OverlayWindow { MediaProvider = () => track };
-        overlay.ApplySettings(new() { ShowAlbum = false, ShowPreviousTrack = false, ShowTimeline = false });
+        var icons = new ApplicationIcons();
+        var musicPath = FindApplication("Яндекс Музыка", "YandexMusic");
+        var browserPath = FindApplication("msedge", "chrome", "browser") ?? new[]
+            { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe") }.FirstOrDefault(File.Exists);
+        var chatPath = FindApplication("Discord");
+        ApplicationChoice[] choices = [new("music", "Яндекс Музыка", .38, false, true, musicPath), new("chat", "Discord", .5, false, true, chatPath), new("browser", "Браузер", .65, false, true, browserPath)];
+        var overlay = new OverlayWindow { MediaProvider = () => track,
+            ApplicationIconProvider = _ => icons.Get(musicPath), PreviewApplicationsProvider = () => choices };
+        overlay.ApplySettings(new() { ShowAlbum = false, ShowPreviousTrack = false, ShowTimeline = false, Theme = OverlayTheme.Dark });
         overlay.ExportGuide("volume", Path.Combine(directory, "volume.png"));
         overlay.ExportGuide("selection", Path.Combine(directory, "selection.png"));
         overlay.Close();
@@ -38,5 +45,15 @@ public static class DesignAssets
             writer.Write(image.Bytes.Length); writer.Write(offset); offset += image.Bytes.Length;
         }
         foreach (var image in images) writer.Write(image.Bytes);
+    }
+
+    private static string? FindApplication(params string[] names)
+    {
+        foreach (var name in names)
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+                using (process)
+                    try { if (process.MainModule?.FileName is { } path) return path; }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        return null;
     }
 }
