@@ -154,10 +154,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (value == StartWithWindows) return;
             try
             {
-                if (!IsReview) SettingsStore.SetStartup(value, Environment.ProcessPath!);
-                Change(settings with { StartWithWindows = value });
+                var actual = value;
+                if (!IsReview && PackageStartup.HasIdentity)
+                    actual = PackageStartup.SetEnabledAsync(value).GetAwaiter().GetResult();
+                else if (!IsReview)
+                    SettingsStore.SetStartup(value, Environment.ProcessPath!);
+
+                Change(settings with { StartWithWindows = actual });
+                if (actual != value) Status = "Настройку автозапуска можно изменить в параметрах Windows.";
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.Runtime.InteropServices.COMException or InvalidOperationException)
             { Status = "Не удалось изменить автозапуск. Проверьте разрешения Windows."; Raise(); }
         }
     }
@@ -432,7 +438,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         Keyboard.Learning = false;
         Change(settings with { SetupCompleted = true, Enabled = true });
-        if (!IsReview) SettingsStore.SetStartup(StartWithWindows, Environment.ProcessPath!);
+        if (!IsReview && !PackageStartup.HasIdentity) SettingsStore.SetStartup(StartWithWindows, Environment.ProcessPath!);
         Save();
     }
 

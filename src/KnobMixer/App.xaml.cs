@@ -22,6 +22,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var backgroundStart = e.Args.Contains("--background") || PackageStartup.IsStartupActivation();
         if (e.Args.FirstOrDefault() == "--capture-motion" && e.Args.Length > 1)
         {
             try { ThemeService.Apply(AppTheme.Dark); MotionCapture.Record(e.Args[1], success => Shutdown(success ? 0 : 1)); }
@@ -54,7 +55,7 @@ public partial class App : Application
         mutex = new(true, @"Local\" + instance, out var created);
         activation = new(false, EventResetMode.AutoReset, @"Local\" + instance + ".Show");
         shutdown = new(false, EventResetMode.AutoReset, @"Local\" + instance + ".Quit");
-        if (!created) { if (!e.Args.Contains("--background")) activation.Set(); Shutdown(); return; }
+        if (!created) { if (!backgroundStart) activation.Set(); Shutdown(); return; }
         DispatcherUnhandledException += (_, error) =>
         {
             if (smoke)
@@ -70,6 +71,8 @@ public partial class App : Application
             : smoke ? Path.Combine(Path.GetTempPath(), "KnobMixer.Smoke") : null;
         var store = new SettingsStore(data);
         var settings = smoke ? new MixerSettings() : store.Load();
+        if (PackageStartup.HasIdentity && !review && !smoke)
+            settings = settings with { StartWithWindows = PackageStartup.GetEnabledAsync().GetAwaiter().GetResult() };
         if (!settings.SetupCompleted) settings = settings with { Enabled = false };
         if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false, YandexMediaKeys = false };
         ThemeService.Apply(settings.Theme);
@@ -104,7 +107,7 @@ public partial class App : Application
             }
         }) { IsBackground = true, Name = "KnobMixer.Activation" };
         activationThread.Start();
-        if (!e.Args.Contains("--background") || !settings.SetupCompleted) ShowMain();
+        if (!backgroundStart || !settings.SetupCompleted) ShowMain();
         if (smoke)
         {
             var report = e.Args.Length > 1 ? e.Args[1] : Path.Combine(Path.GetTempPath(), "KnobMixer-smoke.json");
@@ -112,7 +115,7 @@ public partial class App : Application
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
-                UiVerification.Run(window, model, overlay, report, Quit);
+                UiVerification.Run(window, model, overlay, report, Quit, e.Args.Contains("--store-screenshots") ? 144 : 96);
             };
             timer.Start();
         }

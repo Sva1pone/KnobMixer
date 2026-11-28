@@ -9,7 +9,7 @@ namespace KnobMixer.Services;
 
 public static class UiVerification
 {
-    public static void Run(MainWindow window, MainViewModel model, OverlayWindow liveOverlay, string report, Action quit)
+    public static void Run(MainWindow window, MainViewModel model, OverlayWindow liveOverlay, string report, Action quit, double captureDpi = 96)
     {
         List<string> checks = [];
         var step = 0;
@@ -19,7 +19,7 @@ public static class UiVerification
         double motionPhase = 0;
         MediaTrack? lateTrack = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        void Shot(Window target, string name) => Capture(target, Path.ChangeExtension(report, name + ".png"));
+        void Shot(Window target, string name) => Capture(target, Path.ChangeExtension(report, name + ".png"), captureDpi);
         timer.Tick += (_, _) =>
         {
             try
@@ -175,11 +175,12 @@ public static class UiVerification
         timer.Start();
     }
 
-    public static void Capture(Window window, string path)
+    public static void Capture(Window window, string path, double dpi = 96)
     {
         window.UpdateLayout();
         var visual = window.WindowStyle == WindowStyle.None ? (FrameworkElement)window : (FrameworkElement)window.Content;
-        var image = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        var scale = dpi / 96;
+        var image = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth * scale), (int)Math.Ceiling(visual.ActualHeight * scale), dpi, dpi, PixelFormats.Pbgra32);
         image.Render(visual);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(path); encoder.Save(file);
