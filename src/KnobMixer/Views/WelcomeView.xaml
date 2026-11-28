@@ -5,7 +5,7 @@
     <ScrollViewer Padding="30,18,30,20">
         <StackPanel MaxWidth="890">
             <TextBlock Text="Звук под рукой" Style="{StaticResource PageTitle}" FontSize="42" />
-            <TextBlock Text="Крутилка управляет нужным приложением. Остальной звук остаётся на месте." FontSize="16" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="24" />
+
             <Border Background="{DynamicResource BindingSurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="14,16" Margin="0,20,0,16">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.05*" /><ColumnDefinition Width="0.9*" /><ColumnDefinition Width="1.35*" /></Grid.ColumnDefinitions>
@@ -36,7 +36,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <StackPanel Orientation="Horizontal"><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource StepBrush}" Margin="0,0,16,0"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource StepTextBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Настройте звук" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
-                    <TextBlock Text="Поверните крутилку, чтобы изменить громкость выбранного приложения." Style="{StaticResource SecondaryText}" FontSize="15" Margin="48,8,0,16" MinHeight="49" LineHeight="22" />
+                    <TextBlock Text="Поворот — громче или тише. Нажатие — выбранное действие." Style="{StaticResource SecondaryText}" FontSize="15" Margin="48,8,0,16" MinHeight="49" LineHeight="22" />
                     <Image Source="/Assets/Guides/volume.png" Margin="34,0,6,0" MaxWidth="332" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="170" AutomationProperties.Name="Настоящая плашка громкости KnobMixer"><Image.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.26" Color="#302237" /></Image.Effect></Image>
                 </StackPanel>
             </Grid>

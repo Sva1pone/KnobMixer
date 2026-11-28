@@ -82,7 +82,6 @@ public partial class App : Application
             PreviewApplicationsProvider = () => model.Applications.Where(a => a.Available).OrderByDescending(a => model.Settings.ActiveVolumeTarget.Includes(a.Key))
                 .Take(3).Select(a => new ApplicationChoice(a.Key, a.Name, a.Volume / 100, a.Muted, true, a.ExecutablePath)).ToArray() };
         overlay.ApplySettings(settings.Overlay);
-        overlay.ChooseRequested += () => { model.Page = 1; model.ControlTab = 1; ShowMain(); };
         overlay.PlacementChanged += model.SetOverlayOffsets;
         overlay.PreviewRendered += model.UpdateOverlayPreview;
         void UpdatePreview() => overlay.SetPreviewPinned(window.IsVisible && window.WindowState != WindowState.Minimized && model.Page == 2 && model.LiveOverlayPreview);

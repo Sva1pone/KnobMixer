@@ -74,6 +74,10 @@ public static class UiVerification
                         model.OverlayAnchorIndex = (int)OverlayAnchor.Center; model.SetOverlayOffsets(0, 0);
                         originalBounds = liveOverlay.ScreenBounds; break;
                     case 8:
+                        var anchorPicker = Find<ListBox>(window).Single(list => list.IsVisible && list.Items.Count == 9);
+                        anchorPicker.SelectedIndex = (int)OverlayAnchor.CenterRight;
+                        Verify(model.Settings.Overlay.Anchor == OverlayAnchor.CenterRight, "Visual position picker changes the live overlay anchor", checks);
+                        anchorPicker.SelectedIndex = (int)OverlayAnchor.Center;
                         model.SetOverlayOffsets(20, 30);
                         var moved = liveOverlay.ScreenBounds;
                         Verify(Math.Abs(moved.X - originalBounds.X - 20 * liveOverlay.DpiScale) <= 2 && Math.Abs(moved.Y - originalBounds.Y - 30 * liveOverlay.DpiScale) <= 2,

@@ -30,6 +30,10 @@ public sealed class NavigationIcon : Control
             if (Kind == "muted") context.DrawGeometry(null, pen, Geometry.Parse("M14,7 L19,13 M19,7 L14,13"));
             else context.DrawGeometry(null, pen, Geometry.Parse("M14,6 Q19,10 14,14 M16,3 Q23,10 16,17"));
         }
+        else if (Kind == "music") context.DrawGeometry(null, pen, Geometry.Parse("M8,15 L8,4 17,2 17,13 M8,7 L17,5 M8,15 C8,19 2,20 2,17 C2,14 8,13 8,15 M17,13 C17,17 11,18 11,15 C11,12 17,11 17,13"));
+        else if (Kind == "apps") context.DrawGeometry(null, pen, Geometry.Parse("M3,3 H8 V8 H3 Z M12,3 H17 V8 H12 Z M3,12 H8 V17 H3 Z M12,12 H17 V17 H12 Z"));
+        else if (Kind == "keyboard") context.DrawGeometry(null, pen, Geometry.Parse("M2,5 H18 V15 H2 Z M5,8 H6 M9,8 H10 M13,8 H14 M5,11 H6 M8,12 H13 M15,11 H16"));
+        else if (Kind == "reset") context.DrawGeometry(null, pen, Geometry.Parse("M3,8 A7,7 0 1 1 4,14 M3,3 V8 H8"));
         else if (Kind == "overlay")
         {
             context.DrawRoundedRectangle(null, pen, new(2, 4, 16, 12), 2, 2); context.DrawLine(pen, new(2, 8), new(18, 8));

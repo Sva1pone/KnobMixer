@@ -59,7 +59,6 @@ public sealed class OverlayWindow : Window
     public Func<MediaTrack?>? MediaProvider { get; set; }
     public bool AnimationsEnabled { get; set; } = true;
     private bool Animate => AnimationsEnabled && SystemParameters.ClientAreaAnimation;
-    public event Action? ChooseRequested;
 
     public OverlayWindow()
     {
@@ -176,8 +175,6 @@ public sealed class OverlayWindow : Window
         if (!feedback.Result.Changed)
         {
             var reason = Label(feedback.Result.Message, 11, Secondary, margin: new(0, 10, 0, 0)); reason.TextWrapping = TextWrapping.Wrap; panel.Children.Add(reason);
-            var choose = new Button { Content = "Выбрать приложения", Padding = new(8, 5, 8, 5), MinHeight = 28, Margin = new(0, 10, 0, 0), FontSize = 11 };
-            choose.Click += (_, _) => { Hide(); ChooseRequested?.Invoke(); }; panel.Children.Add(choose);
         }
         SetBody(panel, feedback.Kind is AudioFeedbackKind.Muted or AudioFeedbackKind.Restored); Present(feedback.Result.Changed ? settings.VolumeSeconds : Math.Max(3, settings.VolumeSeconds));
         Respond(direction, feedback.Result.Muted);

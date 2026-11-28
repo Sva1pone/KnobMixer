@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:KnobMixer.Controls">
     <Grid Margin="30,22,30,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <StackPanel><TextBlock Text="Плашка на вашем экране" Style="{StaticResource PageTitle}" /><TextBlock Text="Настройте, как выглядит и где появляется подсказка на экране." Style="{StaticResource SecondaryText}" FontSize="15" Margin="0,0,0,20" /></StackPanel>
+        <StackPanel><TextBlock Text="Плашка на вашем экране" Style="{StaticResource PageTitle}" /></StackPanel>
         <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="47*" /><ColumnDefinition Width="22" /><ColumnDefinition Width="53*" /></Grid.ColumnDefinitions>
             <TabControl SelectedIndex="{Binding OverlayTab}">
                 <TabItem Header="Вид">
@@ -41,20 +41,48 @@
                     <ScrollViewer><StackPanel Margin="0,0,8,0">
                         <TextBlock Text="Экран и расположение" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14" />
                         <TextBlock Text="Экран" FontSize="14" Margin="0,0,0,7" /><ComboBox ItemsSource="{Binding OverlayMonitors}" SelectedIndex="{Binding OverlayMonitorIndex}" FontSize="14" />
-                        <TextBlock Text="Привязка" FontSize="14" Margin="0,16,0,7" /><ComboBox SelectedIndex="{Binding OverlayAnchorIndex}" FontSize="14"><ComboBoxItem Content="Сверху слева" /><ComboBoxItem Content="Сверху по центру" /><ComboBoxItem Content="Сверху справа" /><ComboBoxItem Content="Слева по центру" /><ComboBoxItem Content="По центру экрана" /><ComboBoxItem Content="Справа по центру" /><ComboBoxItem Content="Снизу слева" /><ComboBoxItem Content="Снизу по центру" /><ComboBoxItem Content="Снизу справа" /></ComboBox>
-                        <TextBlock Text="Отступ от края, px" FontSize="14" Margin="0,16,0,7" /><TextBox Text="{Binding OverlayMargin, ValidatesOnExceptions=True}" />
-                        <TextBlock Text="Точное смещение" FontSize="17" FontWeight="SemiBold" Margin="0,24,0,12" />
-                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><StackPanel><TextBlock Text="X, px" FontSize="14" Margin="0,0,0,7" /><TextBox Text="{Binding OverlayOffsetX, ValidatesOnExceptions=True}" /></StackPanel><StackPanel Grid.Column="2"><TextBlock Text="Y, px" FontSize="14" Margin="0,0,0,7" /><TextBox Text="{Binding OverlayOffsetY, ValidatesOnExceptions=True}" /></StackPanel></Grid>
-                        <TextBlock Text="Можно просто перетащить настоящую плашку мышью. Координаты обновятся сами." Style="{StaticResource SecondaryText}" FontSize="13" LineHeight="21" Margin="0,14,0,0" />
+                        <TextBlock Text="Привязка на экране" FontSize="14" Margin="0,16,0,7" />
+                        <ListBox SelectedIndex="{Binding OverlayAnchorIndex}" Background="Transparent" BorderThickness="0" Padding="0"
+                                 HorizontalAlignment="Left" AutomationProperties.Name="Привязка плашки">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusStyle}" />
+                                    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Tile" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource SurfaceBrush}" CornerRadius="7" Padding="12,8" Margin="0,0,6,6">
+                                            <ContentPresenter HorizontalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource SoftBrush}" /></Trigger>
+                                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Tile" Property="Background" Value="{DynamicResource NavSelectedBrush}" /></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate></Setter.Value></Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBoxItem ToolTip="Сверху слева" AutomationProperties.Name="Сверху слева"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Сверху по центру" AutomationProperties.Name="Сверху по центру"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Сверху справа" AutomationProperties.Name="Сверху справа"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Слева по центру" AutomationProperties.Name="Слева по центру"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="По центру" AutomationProperties.Name="По центру"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Справа по центру" AutomationProperties.Name="Справа по центру"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Снизу слева" AutomationProperties.Name="Снизу слева"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Снизу по центру" AutomationProperties.Name="Снизу по центру"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="3" /></Grid></ListBoxItem>
+                            <ListBoxItem ToolTip="Снизу справа" AutomationProperties.Name="Снизу справа"><Grid Width="34" Height="23"><Border CornerRadius="3" BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" /><Border Width="10" Height="6" CornerRadius="2" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3" /></Grid></ListBoxItem>
+                        </ListBox>
+                        <Expander Header="Точные координаты" Margin="0,12,0,0"><StackPanel Margin="0,10,0,0"><TextBlock Text="Отступ от края, px" FontSize="14" Margin="0,16,0,7" /><TextBox Text="{Binding OverlayMargin, ValidatesOnExceptions=True}" />
+                        <TextBlock Text="Смещение, px" FontSize="14" Margin="0,14,0,8" />
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><StackPanel><TextBlock Text="X, px" FontSize="14" Margin="0,0,0,7" /><TextBox Text="{Binding OverlayOffsetX, ValidatesOnExceptions=True}" /></StackPanel><StackPanel Grid.Column="2"><TextBlock Text="Y, px" FontSize="14" Margin="0,0,0,7" /><TextBox Text="{Binding OverlayOffsetY, ValidatesOnExceptions=True}" /></StackPanel></Grid></StackPanel></Expander>
+
                     </StackPanel></ScrollViewer>
                 </TabItem>
                 <TabItem Header="События">
                     <ScrollViewer><StackPanel Margin="0,0,8,0">
                         <TextBlock Text="Когда показывать" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
                         <CheckBox Content="При управлении звуком" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ShowOverlay}" FontSize="14" />
-                        <TextBlock Text="Громкость, mute и ручные музыкальные команды." Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,6,0,18" />
+
                         <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding OverlayAutomaticTracks}"><TextBlock Text="При автоматической смене трека" FontSize="14" TextWrapping="Wrap" /></CheckBox>
-                        <TextBlock Text="Можно отключить всплывающую плашку, когда музыка переключается сама. Ручное переключение останется видимым." Style="{StaticResource SecondaryText}" FontSize="13" LineHeight="21" Margin="0,6,0,24" />
+
                         <TextBlock Text="Время показа" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
                         <DockPanel><TextBox DockPanel.Dock="Right" Text="{Binding OverlayVolumeSeconds, StringFormat={}{0:0.0}, ValidatesOnExceptions=True}" Width="65" /><TextBlock Text="Громкость, секунды" FontSize="14" VerticalAlignment="Center" /></DockPanel><Slider Value="{Binding OverlayVolumeSeconds}" Minimum="0.5" Maximum="10" TickFrequency="0.1" IsSnapToTickEnabled="True" Margin="0,6,0,14" />
                         <DockPanel><TextBox DockPanel.Dock="Right" Text="{Binding OverlayTrackSeconds, StringFormat={}{0:0.0}, ValidatesOnExceptions=True}" Width="65" /><TextBlock Text="Трек, секунды" FontSize="14" VerticalAlignment="Center" /></DockPanel><Slider Value="{Binding OverlayTrackSeconds}" Minimum="1" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Margin="0,6,0,18" />
@@ -66,10 +94,19 @@
                 <Border Background="{DynamicResource BindingSurfaceBrush}" CornerRadius="12" Padding="16,14">
                     <StackPanel>
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Предпросмотр на экране" IsChecked="{Binding LiveOverlayPreview}" FontSize="15" FontWeight="SemiBold" />
-                        <TextBlock Text="Это та же плашка, что появляется при управлении звуком. Перетащите, чтобы выбрать место на экране." Style="{StaticResource SecondaryText}" FontSize="14" LineHeight="21" Margin="0,14,0,16" />
+                        <TextBlock Text="Перетащите плашку на экране" Style="{StaticResource SecondaryText}" Margin="0,4,0,12" />
                         <controls:DesktopPreview OverlayImage="{Binding OverlayPreviewImage}" Height="276" />
-                        <ComboBox SelectedIndex="{Binding PreviewActionIndex}" FontSize="13" Margin="0,12,0,0" AutomationProperties.Name="Действие предпросмотра"><ComboBoxItem Content="Громкость" /><ComboBoxItem Content="Переключение трека" /><ComboBoxItem Content="Выбор приложения" /></ComboBox>
-                        <Button Content="Показать действие" Command="{Binding PreviewOverlayCommand}" Margin="0,9,0,0" FontSize="13" />
+                        <UniformGrid Columns="3" Margin="0,12,0,0">
+                            <Button Command="{Binding PreviewOverlayCommand}" CommandParameter="volume" ToolTip="Громкость" AutomationProperties.Name="Предпросмотр громкости" Margin="0,0,6,0" Padding="8,6">
+                                <StackPanel><controls:NavigationIcon Kind="speaker" Width="20" Height="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" /><TextBlock Text="Громкость" FontSize="11" Margin="0,4,0,0" /></StackPanel>
+                            </Button>
+                            <Button Command="{Binding PreviewOverlayCommand}" CommandParameter="track" ToolTip="Смена трека" AutomationProperties.Name="Предпросмотр смены трека" Margin="3,0,3,0" Padding="8,6">
+                                <StackPanel><controls:NavigationIcon Kind="music" Width="20" Height="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" /><TextBlock Text="Трек" FontSize="11" Margin="0,4,0,0" /></StackPanel>
+                            </Button>
+                            <Button Command="{Binding PreviewOverlayCommand}" CommandParameter="selection" ToolTip="Выбор приложения" AutomationProperties.Name="Предпросмотр выбора приложения" Margin="6,0,0,0" Padding="8,6">
+                                <StackPanel><controls:NavigationIcon Kind="apps" Width="20" Height="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" /><TextBlock Text="Приложения" FontSize="11" Margin="0,4,0,0" /></StackPanel>
+                            </Button>
+                        </UniformGrid>
                     </StackPanel>
                 </Border>
                 <Button Content="Сбросить настройки плашки" Command="{Binding ResetOverlayCommand}" Style="{StaticResource QuietButton}" FontSize="12" Margin="0,14,0,0" />
