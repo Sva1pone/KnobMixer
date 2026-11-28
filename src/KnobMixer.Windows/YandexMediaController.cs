@@ -5,7 +5,8 @@ using global::Windows.Storage.Streams;
 
 namespace KnobMixer.Windows;
 
-public sealed record MediaSessionInfo(string SourceId, string Title, string Artist, bool Playing, bool YandexMusic);
+public sealed record MediaSessionInfo(string SourceId, string Title, string Artist, bool Playing, bool YandexMusic,
+    string Album = "", double PositionSeconds = 0, double DurationSeconds = 0);
 
 public sealed class YandexMediaController : IMediaController, IDisposable
 {
@@ -19,6 +20,9 @@ public sealed class YandexMediaController : IMediaController, IDisposable
     private volatile MediaTrack? current;
     private int probePending;
     private bool initialized;
+    private MediaCommand? pendingTrackCommand;
+    private MediaTrack? pendingPrevious;
+    private DateTime pendingUntil;
     public MediaTrack? Current => current;
     public Task Completion => worker;
     public event Action<MediaFeedback>? FeedbackReady;
@@ -50,9 +54,15 @@ public sealed class YandexMediaController : IMediaController, IDisposable
                     if (work.Command is { } command) await ExecuteAsync(command);
                     else if (initialized && before is not null && current is { } after)
                     {
-                        var changed = before.Identity != after.Identity;
+                        var changed = after.HasTitle && !after.MetadataPending && before.Identity != after.Identity;
                         if (changed || before.Playing != after.Playing)
-                            FeedbackReady?.Invoke(new(null, before, after, changed ? "Сейчас играет" : after.Playing ? "Воспроизведение" : "Пауза", TrackChanged: changed));
+                        {
+                            var pending = changed && DateTime.UtcNow < pendingUntil ? pendingTrackCommand : null;
+                            FeedbackReady?.Invoke(new(pending, pending is null ? before : pendingPrevious, after,
+                                changed ? pending == MediaCommand.Next ? "Следующий трек" : pending == MediaCommand.Previous ? "Предыдущий трек" : "Сейчас играет"
+                                    : after.Playing ? "Воспроизведение" : "Пауза", TrackChanged: changed));
+                            if (changed) { pendingTrackCommand = null; pendingPrevious = null; }
+                        }
                     }
                     initialized = true;
                 }
@@ -76,10 +86,26 @@ public sealed class YandexMediaController : IMediaController, IDisposable
         if (selected is null) { current = null; return; }
         var properties = await selected.TryGetMediaPropertiesAsync();
         var playing = selected.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        var track = new MediaTrack(string.IsNullOrWhiteSpace(properties.Title) ? "Трек без названия" : properties.Title,
-            properties.Artist ?? "", properties.AlbumTitle ?? "", playing);
+        var (position, duration) = ReadTimeline(selected, playing);
+        var track = MediaMetadata.Merge(current, new MediaTrack(properties.Title ?? "",
+            properties.Artist ?? "", properties.AlbumTitle ?? "", playing, Position: position, Duration: duration));
         var artwork = current?.Identity == track.Identity ? current.Artwork : await ReadArtworkAsync(properties.Thumbnail);
         current = track with { Artwork = artwork };
+    }
+
+    private static (TimeSpan Position, TimeSpan Duration) ReadTimeline(GlobalSystemMediaTransportControlsSession selected, bool playing)
+    {
+        try
+        {
+            var timeline = selected.GetTimelineProperties();
+            var duration = timeline.EndTime - timeline.StartTime;
+            var position = timeline.Position - timeline.StartTime;
+            var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+            if (playing && duration > TimeSpan.Zero && elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromMinutes(5)) position += elapsed;
+            return (TimeSpan.FromSeconds(Math.Clamp(position.TotalSeconds, 0, Math.Max(0, duration.TotalSeconds))), duration);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
+        { return (TimeSpan.Zero, TimeSpan.Zero); }
     }
 
     private void Attach(GlobalSystemMediaTransportControlsSession? next)
@@ -117,21 +143,27 @@ public sealed class YandexMediaController : IMediaController, IDisposable
             MediaCommand.Pause => await session.TryPauseAsync(),
             _ => false
         };
+        if (accepted && command is MediaCommand.Next or MediaCommand.Previous)
+        {
+            pendingTrackCommand = command; pendingPrevious = before; pendingUntil = DateTime.UtcNow.AddSeconds(12);
+        }
         for (var attempt = 0; accepted && attempt < 15; attempt++)
         {
             await Task.Delay(80, cancellation.Token);
             await RefreshAsync();
             if (current is null || before is null) break;
-            if (command is MediaCommand.Next or MediaCommand.Previous ? current.Identity != before.Identity : current.Playing != before.Playing) break;
+            if (command is MediaCommand.Next or MediaCommand.Previous
+                ? current.HasTitle && !current.MetadataPending && current.Identity != before.Identity : current.Playing != before.Playing) break;
         }
         var message = !accepted ? "Яндекс Музыка не выполнила команду" : command switch
         {
-            MediaCommand.Next => "Следующий трек",
-            MediaCommand.Previous => "Предыдущий трек",
+            MediaCommand.Next => current?.Identity == before?.Identity || current?.MetadataPending == true ? "Переключение трека…" : "Следующий трек",
+            MediaCommand.Previous => current?.Identity == before?.Identity || current?.MetadataPending == true ? "Переключение трека…" : "Предыдущий трек",
             _ => current?.Playing == true ? "Воспроизведение" : "Пауза"
         };
-        FeedbackReady?.Invoke(new(command, before, current, message, accepted,
-            before is not null && current is not null && before.Identity != current.Identity));
+        var changed = before is not null && current is { HasTitle: true, MetadataPending: false } && before.Identity != current.Identity;
+        FeedbackReady?.Invoke(new(command, before, current, message, accepted, changed));
+        if (changed) { pendingTrackCommand = null; pendingPrevious = null; }
     }
 
     private static async Task<byte[]?> ReadArtworkAsync(IRandomAccessStreamReference? reference)
@@ -145,7 +177,7 @@ public sealed class YandexMediaController : IMediaController, IDisposable
             await reader.LoadAsync((uint)stream.Size);
             var bytes = new byte[(int)stream.Size]; reader.ReadBytes(bytes); return bytes;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { return null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
     }
 
     public static async Task<IReadOnlyList<MediaSessionInfo>> InspectAsync()
@@ -155,9 +187,10 @@ public sealed class YandexMediaController : IMediaController, IDisposable
         foreach (var session in manager.GetSessions())
         {
             var properties = await session.TryGetMediaPropertiesAsync();
+            var playing = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var (position, duration) = ReadTimeline(session, playing);
             result.Add(new(session.SourceAppUserModelId, properties.Title, properties.Artist,
-                session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
-                YandexMediaIdentity.Matches(session.SourceAppUserModelId)));
+                playing, YandexMediaIdentity.Matches(session.SourceAppUserModelId), properties.AlbumTitle, position.TotalSeconds, duration.TotalSeconds));
         }
         return result;
     }

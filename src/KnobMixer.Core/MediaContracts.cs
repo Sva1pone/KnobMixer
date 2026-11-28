@@ -1,9 +1,28 @@
 namespace KnobMixer.Core;
 
 public enum MediaCommand { Next, Previous, TogglePlayback, Pause }
-public sealed record MediaTrack(string Title, string Artist, string Album, bool Playing, byte[]? Artwork = null)
+public sealed record MediaTrack(string Title, string Artist, string Album, bool Playing, byte[]? Artwork = null,
+    TimeSpan Position = default, TimeSpan Duration = default, bool MetadataPending = false)
 {
     public string Identity => Title + "\0" + Artist + "\0" + Album;
+    public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
+}
+
+public static class MediaMetadata
+{
+    public static MediaTrack Merge(MediaTrack? previous, MediaTrack incoming)
+    {
+        if (!incoming.HasTitle)
+            return previous is null ? incoming with { MetadataPending = true }
+                : previous with { Playing = incoming.Playing, Position = incoming.Position, Duration = incoming.Duration, MetadataPending = true };
+        if (previous?.Title != incoming.Title) return incoming;
+        return incoming with
+        {
+            Artist = string.IsNullOrWhiteSpace(incoming.Artist) ? previous.Artist : incoming.Artist,
+            Album = string.IsNullOrWhiteSpace(incoming.Album) ? previous.Album : incoming.Album,
+            Artwork = incoming.Artwork ?? previous.Artwork
+        };
+    }
 }
 public sealed record MediaFeedback(MediaCommand? Command, MediaTrack? Previous, MediaTrack? Current, string Message,
     bool Success = true, bool TrackChanged = false);

@@ -75,6 +75,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool Enabled { get => settings.Enabled; set { if (value != Enabled) Change(settings with { Enabled = value }); } }
     public bool ShowOverlay { get => settings.ShowOverlay; set { if (value != ShowOverlay) Change(settings with { ShowOverlay = value }); } }
     public bool AnimateOverlay { get => settings.AnimateOverlay; set { if (value != AnimateOverlay) Change(settings with { AnimateOverlay = value }); } }
+    public int OverlayWidth { get => settings.Overlay.Width; set => UpdateOverlay(o => o with { Width = value }); }
+    public int OverlayScale { get => settings.Overlay.ScalePercent; set => UpdateOverlay(o => o with { ScalePercent = value }); }
+    public int OverlayOpacity { get => settings.Overlay.OpacityPercent; set => UpdateOverlay(o => o with { OpacityPercent = value }); }
+    public int OverlayAnchorIndex { get => (int)settings.Overlay.Anchor; set => UpdateOverlay(o => o with { Anchor = (OverlayAnchor)value }); }
+    public int OverlayMonitorIndex { get => settings.Overlay.Monitor + 2; set => UpdateOverlay(o => o with { Monitor = value - 2 }); }
+    public IReadOnlyList<string> OverlayMonitors => new[] { "Основной экран", "Экран активного окна" }
+        .Concat(System.Windows.Forms.Screen.AllScreens.Select((s, i) => $"Экран {i + 1} · {s.Bounds.Width} × {s.Bounds.Height}")).ToArray();
+    public int OverlayMargin { get => settings.Overlay.EdgeMargin; set => UpdateOverlay(o => o with { EdgeMargin = value }); }
+    public int OverlayOffsetX { get => settings.Overlay.OffsetX; set => UpdateOverlay(o => o with { OffsetX = value }); }
+    public int OverlayOffsetY { get => settings.Overlay.OffsetY; set => UpdateOverlay(o => o with { OffsetY = value }); }
+    public double OverlayVolumeSeconds { get => settings.Overlay.VolumeSeconds; set => UpdateOverlay(o => o with { VolumeSeconds = value }); }
+    public double OverlayTrackSeconds { get => settings.Overlay.TrackSeconds; set => UpdateOverlay(o => o with { TrackSeconds = value }); }
+    public bool OverlayArtwork { get => settings.Overlay.ShowArtwork; set => UpdateOverlay(o => o with { ShowArtwork = value }); }
+    public bool OverlayAlbum { get => settings.Overlay.ShowAlbum; set => UpdateOverlay(o => o with { ShowAlbum = value }); }
+    public bool OverlayPrevious { get => settings.Overlay.ShowPreviousTrack; set => UpdateOverlay(o => o with { ShowPreviousTrack = value }); }
+    public bool OverlayTimeline { get => settings.Overlay.ShowTimeline; set => UpdateOverlay(o => o with { ShowTimeline = value }); }
+    public bool OverlayTrackOnVolume { get => settings.Overlay.ShowTrackOnVolume; set => UpdateOverlay(o => o with { ShowTrackOnVolume = value }); }
     public bool YandexMediaKeys { get => settings.YandexMediaKeys; set { if (value != YandexMediaKeys) Change(settings with { YandexMediaKeys = value }); } }
     public bool ApplicationCycling { get => settings.ApplicationCycling; set { if (value != ApplicationCycling) Change(settings with { ApplicationCycling = value }); } }
     public int CycleModifierIndex
@@ -128,10 +145,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand OpenSettingsFolderCommand { get; }
     public RelayCommand OpenRepositoryCommand { get; }
     public RelayCommand UseGroupCommand { get; }
+    public RelayCommand PreviewOverlayCommand { get; }
+    public RelayCommand ResetOverlayCommand { get; }
     public event Action<Feedback>? FeedbackReceived;
     public event Action<MediaFeedback>? MediaFeedbackReceived;
     public event Action<ApplicationSelection>? SelectionFeedbackReceived;
     public event Action<AppTheme>? ThemeChanged;
+    public event Action<OverlaySettings>? OverlaySettingsChanged;
+    public event Action<string>? OverlayPreviewRequested;
     public event Action? SetupRequested;
     public event Action<bool, ApplicationItem?>? ShortcutRequested;
     public event Func<string?>? GroupNameRequested;
@@ -186,6 +207,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OpenSettingsFolderCommand = new(_ => { Directory.CreateDirectory(store.DirectoryPath); Open(store.DirectoryPath); });
         OpenRepositoryCommand = new(_ => Open("https://github.com/Sva1pone/KnobMixer"));
         UseGroupCommand = new(_ => Controller.UseGroup());
+        PreviewOverlayCommand = new(kind => OverlayPreviewRequested?.Invoke(kind as string ?? "volume"));
+        ResetOverlayCommand = new(_ => UpdateOverlay(_ => new()));
         UpdateKnownApplications(this.settings.KnownApplications);
         RefreshSelection();
         if (store.LoadWarning is not null) Status = store.LoadWarning;
@@ -208,6 +231,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         Change(settings with { Groups = Groups.Select(g => g.Id == ActiveGroupId ? update(g) : g).ToList() });
         RaiseGroupProperties();
+    }
+
+    private void UpdateOverlay(Func<OverlaySettings, OverlaySettings> update)
+    {
+        var value = update(settings.Overlay).Normalize();
+        if (value == settings.Overlay) return;
+        Change(settings with { Overlay = value });
+        foreach (var property in new[] { nameof(OverlayWidth), nameof(OverlayScale), nameof(OverlayOpacity), nameof(OverlayAnchorIndex),
+            nameof(OverlayMonitorIndex), nameof(OverlayMargin), nameof(OverlayOffsetX), nameof(OverlayOffsetY), nameof(OverlayVolumeSeconds),
+            nameof(OverlayTrackSeconds), nameof(OverlayArtwork), nameof(OverlayAlbum), nameof(OverlayPrevious), nameof(OverlayTimeline), nameof(OverlayTrackOnVolume) }) Raise(property);
+        OverlaySettingsChanged?.Invoke(value);
     }
 
     private void RaiseGroupProperties()

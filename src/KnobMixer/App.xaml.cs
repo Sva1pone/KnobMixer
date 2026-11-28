@@ -62,11 +62,13 @@ public partial class App : Application
         { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
         model = new(store, settings, Dispatcher, review || smoke, !smoke);
         window = new(model); MainWindow = window;
-        overlay = new(); overlay.ChooseRequested += ShowMain;
+        overlay = new() { MediaProvider = () => model.Media?.Current }; overlay.ApplySettings(settings.Overlay); overlay.ChooseRequested += ShowMain;
+        model.OverlaySettingsChanged += value => overlay.ApplySettings(value);
+        model.OverlayPreviewRequested += kind => { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Preview(kind, model.Media?.Current); };
         model.ThemeChanged += ThemeService.Apply;
-        model.FeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Display(feedback); } };
-        model.MediaFeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
-        model.SelectionFeedbackReceived += selection => { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
+        model.FeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Display(feedback); } };
+        model.MediaFeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
+        model.SelectionFeedbackReceived += selection => { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
         CreateTray();
         var activationThread = new Thread(() =>
         {
@@ -102,6 +104,7 @@ public partial class App : Application
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("KnobMixer " + version) { Enabled = false });
         menu.Items.Add("Открыть KnobMixer", null, (_, _) => Dispatcher.BeginInvoke(ShowMain));
+        menu.Items.Add("Настроить плашку", null, (_, _) => Dispatcher.BeginInvoke(() => { model.Page = 3; ShowMain(); }));
         var enabled = new System.Windows.Forms.ToolStripMenuItem("Крутилка включена") { Checked = model.Enabled };
         enabled.Click += (_, _) => { model.Enabled = !model.Enabled; enabled.Checked = model.Enabled; };
         menu.Items.Add(enabled);

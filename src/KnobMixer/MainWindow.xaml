@@ -31,6 +31,7 @@
                     </StackPanel>
                     <StackPanel>
                         <Button Content="Приложения" Tag="0" Click="Navigate" Style="{StaticResource NavButton}" AutomationProperties.AutomationId="ApplicationsPage" />
+                        <Button Content="Плашка" Tag="3" Click="Navigate" Style="{StaticResource NavButton}" AutomationProperties.AutomationId="OverlayPage" />
                         <Button Content="Горячие клавиши" Tag="1" Click="Navigate" Style="{StaticResource NavButton}" AutomationProperties.AutomationId="ShortcutsPage" />
                         <Button Content="Настройки" Tag="2" Click="Navigate" Style="{StaticResource NavButton}" AutomationProperties.AutomationId="SettingsPage" />
                         <Border Height="1" Background="{DynamicResource LineBrush}" Margin="8,18" />
@@ -194,6 +195,74 @@
                     <TextBlock Text="{Binding LastInput}" Margin="0,0,0,14" />
                     <WrapPanel><Button Content="Проверить крутилку" Command="{Binding SetupCommand}" Margin="0,0,12,10" /><Button Content="Открыть папку настроек" Command="{Binding OpenSettingsFolderCommand}" Margin="0,0,0,10" /></WrapPanel>
                     <TextBlock Text="Звук и нажатия обрабатываются на компьютере. Учётная запись не нужна." Style="{StaticResource SecondaryText}" Margin="0,20,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer Grid.Column="1" Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=3}" Padding="30,24">
+                <StackPanel MaxWidth="720" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Экранная плашка" FontSize="26" FontWeight="SemiBold" />
+                    <TextBlock Text="Покажите пример и настройте его под себя. Изменения сразу применяются к открытой плашке." Style="{StaticResource SecondaryText}" Margin="0,8,0,16" />
+                    <WrapPanel Margin="0,0,0,20">
+                        <Button Content="Громкость" Command="{Binding PreviewOverlayCommand}" CommandParameter="volume" Margin="0,0,10,8" />
+                        <Button Content="Текущий трек" Command="{Binding PreviewOverlayCommand}" CommandParameter="track" Margin="0,0,10,8" />
+                        <Button Content="Выбор приложения" Command="{Binding PreviewOverlayCommand}" CommandParameter="selection" Margin="0,0,10,8" />
+                    </WrapPanel>
+                    <TextBlock Text="Размер и вид" Style="{StaticResource SectionTitle}" Margin="0,0,0,12" />
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition Height="44" /><RowDefinition Height="44" /></Grid.RowDefinitions>
+                            <TextBlock Text="Ширина, px" VerticalAlignment="Center" />
+                            <Slider Grid.Column="1" Minimum="220" Maximum="640" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding OverlayWidth}" VerticalAlignment="Center" Margin="8,0,18,0" AutomationProperties.Name="Ширина плашки" />
+                            <TextBox Grid.Column="2" Text="{Binding OverlayWidth, ValidatesOnExceptions=True}" VerticalAlignment="Center" AutomationProperties.Name="Точная ширина плашки" />
+                            <TextBlock Grid.Row="1" Text="Масштаб, %" VerticalAlignment="Center" />
+                            <Slider Grid.Row="1" Grid.Column="1" Minimum="60" Maximum="160" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding OverlayScale}" VerticalAlignment="Center" Margin="8,0,18,0" AutomationProperties.Name="Масштаб плашки" />
+                            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding OverlayScale, ValidatesOnExceptions=True}" VerticalAlignment="Center" AutomationProperties.Name="Точный масштаб плашки" />
+                            <TextBlock Grid.Row="2" Text="Непрозрачность, %" VerticalAlignment="Center" />
+                            <Slider Grid.Row="2" Grid.Column="1" Minimum="50" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding OverlayOpacity}" VerticalAlignment="Center" Margin="8,0,18,0" AutomationProperties.Name="Непрозрачность плашки" />
+                            <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding OverlayOpacity, ValidatesOnExceptions=True}" VerticalAlignment="Center" AutomationProperties.Name="Точная непрозрачность плашки" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Положение" Style="{StaticResource SectionTitle}" Margin="0,24,0,12" />
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <StackPanel><TextBlock Text="Экран" Margin="0,0,0,8" /><ComboBox ItemsSource="{Binding OverlayMonitors}" SelectedIndex="{Binding OverlayMonitorIndex}" AutomationProperties.Name="Экран для плашки" /></StackPanel>
+                                <StackPanel Grid.Column="2"><TextBlock Text="Расположение" Margin="0,0,0,8" /><ComboBox SelectedIndex="{Binding OverlayAnchorIndex}" AutomationProperties.Name="Расположение плашки">
+                                    <ComboBoxItem Content="Сверху слева" /><ComboBoxItem Content="Сверху по центру" /><ComboBoxItem Content="Сверху справа" />
+                                    <ComboBoxItem Content="Слева по центру" /><ComboBoxItem Content="По центру экрана" /><ComboBoxItem Content="Справа по центру" />
+                                    <ComboBoxItem Content="Снизу слева" /><ComboBoxItem Content="Снизу по центру" /><ComboBoxItem Content="Снизу справа" />
+                                </ComboBox></StackPanel>
+                            </Grid>
+                            <UniformGrid Columns="3" Margin="0,18,0,0">
+                                <StackPanel Margin="0,0,16,0"><TextBlock Text="Отступ от края, px" Margin="0,0,0,8" /><TextBox Text="{Binding OverlayMargin, ValidatesOnExceptions=True}" AutomationProperties.Name="Отступ плашки от края" /></StackPanel>
+                                <StackPanel Margin="0,0,16,0"><TextBlock Text="Смещение X, px" Margin="0,0,0,8" /><TextBox Text="{Binding OverlayOffsetX, ValidatesOnExceptions=True}" AutomationProperties.Name="Смещение плашки по горизонтали" /></StackPanel>
+                                <StackPanel><TextBlock Text="Смещение Y, px" Margin="0,0,0,8" /><TextBox Text="{Binding OverlayOffsetY, ValidatesOnExceptions=True}" AutomationProperties.Name="Смещение плашки по вертикали" /></StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="X: минус — влево, плюс — вправо. Y: минус — вверх, плюс — вниз. Плашка остаётся в границах экрана." Style="{StaticResource SecondaryText}" Margin="0,12,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Время показа" Style="{StaticResource SectionTitle}" Margin="0,24,0,12" />
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition Height="44" /></Grid.RowDefinitions>
+                            <TextBlock Text="Громкость, секунды" VerticalAlignment="Center" /><Slider Grid.Column="1" Minimum="0.5" Maximum="10" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding OverlayVolumeSeconds}" Margin="8,0,18,0" VerticalAlignment="Center" AutomationProperties.Name="Время показа громкости" /><TextBox Grid.Column="2" Text="{Binding OverlayVolumeSeconds, StringFormat={}{0:0.0}, ValidatesOnExceptions=True}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Text="Трек, секунды" VerticalAlignment="Center" /><Slider Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding OverlayTrackSeconds}" Margin="8,0,18,0" VerticalAlignment="Center" AutomationProperties.Name="Время показа трека" /><TextBox Grid.Row="1" Grid.Column="2" Text="{Binding OverlayTrackSeconds, StringFormat={}{0:0.0}, ValidatesOnExceptions=True}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Информация о музыке" Style="{StaticResource SectionTitle}" Margin="0,24,0,12" />
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20">
+                        <StackPanel>
+                            <CheckBox Content="Обложка" IsChecked="{Binding OverlayArtwork}" Margin="0,0,0,10" />
+                            <CheckBox Content="Альбом" IsChecked="{Binding OverlayAlbum}" Margin="0,0,0,10" />
+                            <CheckBox Content="Время и прогресс трека, если доступны" IsChecked="{Binding OverlayTimeline}" Margin="0,0,0,10" />
+                            <CheckBox Content="Предыдущий трек при переключении" IsChecked="{Binding OverlayPrevious}" Margin="0,0,0,10" />
+                            <CheckBox Content="Название и исполнитель при изменении громкости музыки" IsChecked="{Binding OverlayTrackOnVolume}" Margin="0,0,0,10" />
+                            <CheckBox Content="Плавные анимации" IsChecked="{Binding AnimateOverlay}" />
+                        </StackPanel>
+                    </Border>
+                    <Button Content="Вернуть компактные настройки" Command="{Binding ResetOverlayCommand}" HorizontalAlignment="Left" Margin="0,20,0,10" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

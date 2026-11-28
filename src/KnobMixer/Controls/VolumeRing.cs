@@ -51,7 +51,7 @@ public sealed class VolumeRing : FrameworkElement
         else
         {
             var text = new FormattedText($"{Math.Round(amount * 100)}%", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Semibold"), 20, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                new Typeface("Segoe UI Semibold"), ActualWidth < 64 ? 16 : 20, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             context.DrawText(text, new(center.X - text.Width / 2, center.Y - text.Height / 2));
         }
     }

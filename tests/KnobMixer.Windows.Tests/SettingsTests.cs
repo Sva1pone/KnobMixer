@@ -15,6 +15,8 @@ public sealed class SettingsTests : IDisposable
         var settings = new MixerSettings
         {
             ActiveGroupId = "game", Theme = AppTheme.Dark,
+            Overlay = new() { Width = 270, ScalePercent = 85, Anchor = OverlayAnchor.TopRight, OffsetX = -35,
+                Monitor = 1, TrackSeconds = 6, ShowArtwork = false },
             Groups = [new() { Id = "game", Name = "Игра", StepPercent = 7, Policy = VolumePolicy.KeepDifference,
                 DuckPercent = 15, Applications = ["MUSIC.EXE"], MuteShortcut = new(0x4D, ShortcutModifiers.Control) }],
             ApplicationShortcuts = [new() { ApplicationKey = "VOICE.EXE", ApplicationName = "Звонки", Shortcut = new(0x4B, ShortcutModifiers.Alt) }]
@@ -28,6 +30,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(settings.ActiveGroup.MuteShortcut, restored.ActiveGroup.MuteShortcut);
         Assert.Single(restored.ApplicationShortcuts);
         Assert.Equal(AppTheme.Dark, restored.Theme);
+        Assert.Equal(settings.Overlay, restored.Overlay);
     }
 
     [Fact]

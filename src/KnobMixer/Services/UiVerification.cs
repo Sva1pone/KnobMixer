@@ -50,8 +50,15 @@ public static class UiVerification
                         break;
                     case 1: Capture(window, Path.ChangeExtension(report, ".dark.png")); model.Page = 1; break;
                     case 2: Capture(window, Path.ChangeExtension(report, ".shortcuts.png")); model.Page = 2; break;
-                    case 3: Capture(window, Path.ChangeExtension(report, ".settings.png")); model.ThemeIndex = 1; model.Page = 0; break;
+                    case 3: Capture(window, Path.ChangeExtension(report, ".settings.png")); model.ThemeIndex = 1; model.Page = 3; break;
                     case 4:
+                        Verify(Find<Button>(window).Any(b => b.Command == model.PreviewOverlayCommand), "Overlay preview controls are available", checks);
+                        Capture(window, Path.ChangeExtension(report, ".appearance.png"));
+                        model.OverlayWidth = 260; model.OverlayScale = 80; model.OverlayOffsetX = -45;
+                        Verify(model.Settings.Overlay.Width == 260 && model.Settings.Overlay.ScalePercent == 80 && model.Settings.Overlay.OffsetX == -45,
+                            "Fine overlay settings update configuration", checks);
+                        model.ResetOverlayCommand.Execute(null);
+                        model.Page = 0;
                         Capture(window, Path.ChangeExtension(report, ".light.png"));
                         Verify(!ThemeService.IsDark, "Light theme applies", checks);
                         model.ThemeIndex = 2;
@@ -75,7 +82,7 @@ public static class UiVerification
                         Click(setup!, "Начать пользоваться");
                         setup = null;
                         Verify(model.Settings.SetupCompleted, "Setup saves its completed state", checks);
-                        overlay = new();
+                        overlay = new() { MediaProvider = () => new("Текущий трек", "Исполнитель", "Альбом", true) };
                         overlay.Display(new("music", "Музыка", new(false, "Нет доступных приложений. Выберите приложения или включите в них звук.")));
                         break;
                     case 8:
@@ -84,13 +91,14 @@ public static class UiVerification
                         overlay!.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"])));
                         break;
                     case 9:
+                        Verify(Find<TextBlock>(overlay!).Any(t => t.Text == "Текущий трек"), "Volume overlay keeps the current song title visible", checks);
                         Capture(overlay!, Path.ChangeExtension(report, ".volume.png"));
                         overlay!.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .38, true), AudioFeedbackKind.Muted));
                         break;
                     case 10:
                         Capture(overlay!, Path.ChangeExtension(report, ".mute.png"));
                         overlay!.DisplayMedia(new(MediaCommand.Next, new("Предыдущий трек", "Исполнитель", "Альбом", true),
-                            new("Новый трек", "Исполнитель", "Альбом", true), "Следующий трек", TrackChanged: true));
+                            new("Новый трек с длинным названием", "Исполнитель", "Альбом", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Следующий трек", TrackChanged: true));
                         break;
                     case 11:
                         Capture(overlay!, Path.ChangeExtension(report, ".track.png"));
@@ -104,6 +112,15 @@ public static class UiVerification
                     case 13:
                         Capture(overlay!, Path.ChangeExtension(report, ".selected.png"));
                         Verify(overlay!.IsVisible, "Application chooser confirms the committed target", checks);
+                        overlay.ApplySettings(new() { Width = 260, ScalePercent = 80, Anchor = OverlayAnchor.TopRight, OffsetX = -20 });
+                        overlay.Preview("track", new("Длинное название текущего трека", "Исполнитель", "Альбом", true,
+                            Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)));
+                        break;
+                    case 14:
+                        Verify(Math.Abs(overlay!.Width - 232) < 1, "Overlay applies configured width and scale", checks);
+                        Verify(Find<TextBlock>(overlay).Any(t => t.Text == "Длинное название текущего трека"), "Track overlay includes the actual title", checks);
+                        Verify(Find<Controls.TrackProgress>(overlay).Any(p => p.Progress > 0), "Track overlay includes the available timeline", checks);
+                        Capture(overlay, Path.ChangeExtension(report, ".compact.png"));
                         overlay.Close(); overlay = null;
                         File.WriteAllText(report, JsonSerializer.Serialize(new { success = true, checks, applications = model.Applications.Count,
                             width = window.ActualWidth, height = window.ActualHeight }, SettingsStore.JsonOptions));

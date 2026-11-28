@@ -58,6 +58,7 @@ public sealed record MixerSettings
     public bool SetupCompleted { get; init; }
     public bool ShowOverlay { get; init; } = true;
     public bool AnimateOverlay { get; init; } = true;
+    public OverlaySettings Overlay { get; init; } = new();
     public bool YandexMediaKeys { get; init; } = true;
     public bool ApplicationCycling { get; init; } = true;
     public ShortcutModifiers CycleModifier { get; init; } = ShortcutModifiers.Control;
@@ -96,6 +97,7 @@ public sealed record MixerSettings
             Groups = groups,
             ActiveGroupId = groups.Any(g => g.Id == ActiveGroupId) ? ActiveGroupId : groups[0].Id,
             Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
+            Overlay = (Overlay ?? new()).Normalize(),
             Knob = Knob is { IsValid: true } ? Knob : new(),
             CycleModifier = CycleModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
                 ? CycleModifier : ShortcutModifiers.Control,
