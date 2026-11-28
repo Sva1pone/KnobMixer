@@ -14,7 +14,7 @@ public sealed class TrackProgress : FrameworkElement
         context.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)), null,
             new Rect(0, 0, ActualWidth, ActualHeight), radius, radius);
         var width = ActualWidth * Math.Clamp(Progress, 0, 1);
-        if (width > 0) context.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(91, 227, 188)), null,
+        if (width > 0) context.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(185, 166, 211)), null,
             new Rect(0, 0, width, ActualHeight), radius, radius);
     }
 }

@@ -1,0 +1,34 @@
+<UserControl x:Class="KnobMixer.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Padding="38,34,38,28">
+        <StackPanel MaxWidth="880">
+            <TextBlock Text="Звук под рукой" Style="{StaticResource PageTitle}" FontSize="34" />
+            <TextBlock Text="Крутилка управляет нужным приложением. Остальной звук остаётся на месте." FontSize="14" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="630" HorizontalAlignment="Left" LineHeight="23" />
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,24,0,16">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="1.25*" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0"><TextBlock Text="Поворот" FontWeight="SemiBold" /><TextBlock Text="Громкость − / +" Style="{StaticResource SecondaryText}" Margin="0,5,0,0" /><TextBlock Text="{Binding KnobIncreaseLabel}" Style="{StaticResource SecondaryText}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
+                    <StackPanel Grid.Column="1" Margin="12,0"><TextBlock Text="Нажатие" FontWeight="SemiBold" /><TextBlock Text="Выключить / вернуть звук" Style="{StaticResource SecondaryText}" Margin="0,5,0,0" /><TextBlock Text="{Binding KnobMuteLabel}" Style="{StaticResource SecondaryText}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
+                    <StackPanel Grid.Column="2" Margin="12,0,0,0"><TextBlock Text="{Binding CycleBindingLabel}" FontWeight="SemiBold" /><TextBlock Text="Выбор приложения" Style="{StaticResource SecondaryText}" Margin="0,5,0,0" /></StackPanel>
+                </Grid>
+            </Border>
+            <Button Content="Настроить управление" Command="{Binding OpenControlCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+            <TextBlock Text="Как это работает" FontSize="21" FontWeight="SemiBold" Margin="0,34,0,20" />
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal"><Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource SoftBrush}" Margin="0,0,10,0"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Выберите приложение" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+                    <TextBlock Text="{Binding CycleInstruction}" Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,9,0,15" MinHeight="54" LineHeight="21" />
+                    <Image Source="/Assets/Guides/selection.png" Width="300" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="185" AutomationProperties.Name="Настоящая плашка выбора приложения KnobMixer" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <StackPanel Orientation="Horizontal"><Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource SoftBrush}" Margin="0,0,10,0"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" /></Border><TextBlock Text="Настройте звук" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+                    <TextBlock Text="Отпустите модификатор. Поворот меняет громкость, нажатие выключает и возвращает звук выбранного приложения." Style="{StaticResource SecondaryText}" FontSize="13" Margin="0,9,0,15" MinHeight="54" LineHeight="21" />
+                    <Image Source="/Assets/Guides/volume.png" Width="300" Stretch="Uniform" HorizontalAlignment="Left" MaxHeight="185" AutomationProperties.Name="Настоящая плашка громкости KnobMixer" />
+                </StackPanel>
+            </Grid>
+            <Button Content="Настроить плашку →" Command="{Binding OpenOverlayCommand}" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Margin="0,22,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

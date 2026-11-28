@@ -22,6 +22,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.FirstOrDefault() == "--capture-motion" && e.Args.Length > 1)
+        {
+            try { ThemeService.Apply(AppTheme.Dark); MotionCapture.Record(e.Args[1], success => Shutdown(success ? 0 : 1)); }
+            catch (Exception error) { File.WriteAllText(Path.ChangeExtension(e.Args[1], ".error.txt"), error.ToString()); Shutdown(1); }
+            return;
+        }
+        if (e.Args.FirstOrDefault() == "--export-design-assets" && e.Args.Length > 1)
+        {
+            ThemeService.Apply(AppTheme.Light); DesignAssets.Export(e.Args[1], e.Args.Contains("--live-media")); Shutdown(); return;
+        }
         if (e.Args.Contains("--remove-startup")) { SettingsStore.SetStartup(false, Environment.ProcessPath!); Shutdown(); return; }
         if (e.Args.Contains("--shutdown"))
         {
@@ -47,8 +57,12 @@ public partial class App : Application
         if (!created) { if (!e.Args.Contains("--background")) activation.Set(); Shutdown(); return; }
         DispatcherUnhandledException += (_, error) =>
         {
+            if (smoke)
+            {
+                if (e.Args.Length > 1) File.WriteAllText(e.Args[1], JsonSerializer.Serialize(new { success = false, error = error.Exception.ToString() }));
+                error.Handled = true; Shutdown(1); return;
+            }
             Log(error.Exception);
-            if (smoke) { error.Handled = true; Shutdown(1); return; }
             error.Handled = true;
             MessageBox.Show("Действие не удалось выполнить. Повторите его или перезапустите KnobMixer.", "KnobMixer", MessageBoxButton.OK, MessageBoxImage.Warning);
         };
@@ -56,18 +70,23 @@ public partial class App : Application
             : smoke ? Path.Combine(Path.GetTempPath(), "KnobMixer.Smoke") : null;
         var store = new SettingsStore(data);
         var settings = smoke ? new MixerSettings() : store.Load();
-        if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false, YandexMediaKeys = !smoke };
+        if (!settings.SetupCompleted) settings = settings with { Enabled = false };
+        if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false, YandexMediaKeys = false };
         ThemeService.Apply(settings.Theme);
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
         { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
-        model = new(store, settings, Dispatcher, review || smoke, !smoke);
+        model = new(store, settings, Dispatcher, review || smoke, !smoke, smoke);
         window = new(model); MainWindow = window;
         overlay = new() { MediaProvider = () => model.Media?.Current }; overlay.ApplySettings(settings.Overlay); overlay.ChooseRequested += ShowMain;
+        overlay.PlacementChanged += model.SetOverlayOffsets;
+        void UpdatePreview() => overlay.SetPreviewPinned(window.IsVisible && model.Page == 2 && model.LiveOverlayPreview);
+        model.PreviewVisibilityChanged += UpdatePreview;
+        window.IsVisibleChanged += (_, _) => UpdatePreview();
         model.OverlaySettingsChanged += value => overlay.ApplySettings(value);
-        model.OverlayPreviewRequested += kind => { overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Preview(kind, model.Media?.Current); };
+        model.OverlayPreviewRequested += kind => { model.LiveOverlayPreview = true; UpdatePreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Preview(kind, model.Media?.Current); };
         model.ThemeChanged += ThemeService.Apply;
         model.FeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Display(feedback); } };
-        model.MediaFeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
+        model.MediaFeedbackReceived += feedback => { if (OverlayEventPolicy.ShouldDisplayMedia(model.ShowOverlay, model.Settings.Overlay, feedback)) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
         model.SelectionFeedbackReceived += selection => { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
         CreateTray();
         var activationThread = new Thread(() =>
@@ -80,7 +99,6 @@ public partial class App : Application
         }) { IsBackground = true, Name = "KnobMixer.Activation" };
         activationThread.Start();
         if (!e.Args.Contains("--background") || !settings.SetupCompleted) ShowMain();
-        if (!settings.SetupCompleted) Dispatcher.BeginInvoke(window.ShowSetup, DispatcherPriority.ApplicationIdle);
         if (smoke)
         {
             var report = e.Args.Length > 1 ? e.Args[1] : Path.Combine(Path.GetTempPath(), "KnobMixer-smoke.json");
@@ -88,7 +106,7 @@ public partial class App : Application
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
-                UiVerification.Run(window, model, report, Quit);
+                UiVerification.Run(window, model, overlay, report, Quit);
             };
             timer.Start();
         }
@@ -104,7 +122,7 @@ public partial class App : Application
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("KnobMixer " + version) { Enabled = false });
         menu.Items.Add("Открыть KnobMixer", null, (_, _) => Dispatcher.BeginInvoke(ShowMain));
-        menu.Items.Add("Настроить плашку", null, (_, _) => Dispatcher.BeginInvoke(() => { model.Page = 3; ShowMain(); }));
+        menu.Items.Add("Настроить плашку", null, (_, _) => Dispatcher.BeginInvoke(() => { model.Page = 2; ShowMain(); }));
         var enabled = new System.Windows.Forms.ToolStripMenuItem("Крутилка включена") { Checked = model.Enabled };
         enabled.Click += (_, _) => { model.Enabled = !model.Enabled; enabled.Checked = model.Enabled; };
         menu.Items.Add(enabled);

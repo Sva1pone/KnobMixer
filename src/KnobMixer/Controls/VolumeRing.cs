@@ -10,6 +10,14 @@ public sealed class VolumeRing : FrameworkElement
     public static readonly DependencyProperty MutedProperty = DependencyProperty.Register(nameof(Muted), typeof(bool), typeof(VolumeRing), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
     public double Progress { get => (double)GetValue(ProgressProperty); set => SetValue(ProgressProperty, value); }
     public bool Muted { get => (bool)GetValue(MutedProperty); set => SetValue(MutedProperty, value); }
+    public static readonly DependencyProperty ArcOffsetProperty = DependencyProperty.Register(nameof(ArcOffset), typeof(double), typeof(VolumeRing), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public double ArcOffset { get => (double)GetValue(ArcOffsetProperty); set => SetValue(ArcOffsetProperty, value); }
+
+    public void Respond(int direction, bool animate)
+    {
+        BeginAnimation(ArcOffsetProperty, null); ArcOffset = 0;
+        if (animate) BeginAnimation(ArcOffsetProperty, new DoubleAnimation(-12 * direction, 0, TimeSpan.FromMilliseconds(300)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+    }
 
     public void SetLevel(double value, bool muted, bool animate)
     {
@@ -26,8 +34,9 @@ public sealed class VolumeRing : FrameworkElement
         var radius = Math.Max(1, Math.Min(ActualWidth, ActualHeight) / 2 - 5);
         var amount = Math.Clamp(Progress, 0, 1);
         context.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)), 5), center, radius, radius);
-        var color = Muted ? Color.FromRgb(255, 137, 155) : Color.FromRgb(91, 227, 188);
+        var color = Muted ? Color.FromRgb(210, 161, 180) : Color.FromRgb(185, 166, 211);
         var pen = new Pen(new SolidColorBrush(color), 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        context.PushTransform(new RotateTransform(ArcOffset, center.X, center.Y));
         if (amount >= .9999) context.DrawEllipse(null, pen, center, radius, radius);
         else if (amount > .0001)
         {
@@ -40,6 +49,7 @@ public sealed class VolumeRing : FrameworkElement
             }
             context.DrawGeometry(null, pen, geometry);
         }
+        context.Pop();
         if (Muted)
         {
             context.PushTransform(new TranslateTransform(center.X - 13, center.Y - 12));

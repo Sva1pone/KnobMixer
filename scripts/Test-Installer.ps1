@@ -1,4 +1,4 @@
-param([string]$Version = '0.2.1')
+param([string]$Version = '0.3.0')
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
 $repositoryDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

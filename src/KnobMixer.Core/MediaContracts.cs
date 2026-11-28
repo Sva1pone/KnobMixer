@@ -1,6 +1,7 @@
 namespace KnobMixer.Core;
 
 public enum MediaCommand { Next, Previous, TogglePlayback, Pause }
+public enum MediaFeedbackOrigin { Manual, Automatic }
 public sealed record MediaTrack(string Title, string Artist, string Album, bool Playing, byte[]? Artwork = null,
     TimeSpan Position = default, TimeSpan Duration = default, bool MetadataPending = false)
 {
@@ -25,7 +26,13 @@ public static class MediaMetadata
     }
 }
 public sealed record MediaFeedback(MediaCommand? Command, MediaTrack? Previous, MediaTrack? Current, string Message,
-    bool Success = true, bool TrackChanged = false);
+    bool Success = true, bool TrackChanged = false, MediaFeedbackOrigin Origin = MediaFeedbackOrigin.Manual);
+
+public static class OverlayEventPolicy
+{
+    public static bool ShouldDisplayMedia(bool showOverlay, OverlaySettings settings, MediaFeedback feedback)
+        => showOverlay && (settings.ShowAutomaticTrackChanges || feedback.Origin != MediaFeedbackOrigin.Automatic || !feedback.TrackChanged);
+}
 public interface IMediaController { void Request(MediaCommand command); }
 
 public static class YandexMediaIdentity

@@ -2,19 +2,24 @@ using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using KnobMixer.Controls;
 using KnobMixer.ViewModels;
 
 namespace KnobMixer.Services;
 
 public static class UiVerification
 {
-    public static void Run(MainWindow window, MainViewModel model, string report, Action quit)
+    public static void Run(MainWindow window, MainViewModel model, OverlayWindow liveOverlay, string report, Action quit)
     {
         List<string> checks = [];
         var step = 0;
         SetupWindow? setup = null;
         OverlayWindow? overlay = null;
+        Rect originalBounds = Rect.Empty;
+        double motionPhase = 0;
+        MediaTrack? lateTrack = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        void Shot(Window target, string name) => Capture(target, Path.ChangeExtension(report, name + ".png"));
         timer.Tick += (_, _) =>
         {
             try
@@ -22,10 +27,11 @@ public static class UiVerification
                 switch (step++)
                 {
                     case 0:
-                        Verify(window.IsLoaded, "WPF window loads", checks);
+                        Verify(window.IsLoaded && model.Page == 0, "Welcome is the default page", checks);
+                        Verify(!Find<Slider>(window).Any(s => s.IsVisible), "Welcome does not expose configuration sliders", checks);
+                        Verify(Find<Image>(window).Count(i => i.IsVisible && i.Source is not null) >= 2, "Welcome includes real overlay screenshots", checks);
                         model.Search = "__no_matching_application__";
-                        Verify(model.NoVisibleApplications, "Application search filters rows", checks);
-                        model.Search = "";
+                        Verify(model.NoVisibleApplications, "Application search filters rows", checks); model.Search = "";
                         model.StepPercent = 5; model.PolicyIndex = 0;
                         Verify(model.PolicyExample.Contains("25% и 25%"), "Quietest preview follows step", checks);
                         model.PolicyIndex = 1;
@@ -37,90 +43,116 @@ public static class UiVerification
                         Verify(model.AssignShortcut(shortcut, false, null) is null, "Group shortcut is configurable", checks);
                         Verify(model.AssignShortcut(shortcut, true, null) is not null, "Duplicate shortcut is rejected", checks);
                         model.AssignShortcut(new(), false, null);
-                        if (model.Applications.Count > 0)
+                        if (model.Applications.FirstOrDefault() is { } app)
                         {
-                            var app = model.Applications.FirstOrDefault(a => a.Key.Contains("ЯНДЕКС")) ?? model.Applications[0];
                             app.IsSelected = true;
-                            Verify(model.Settings.ActiveGroup.Includes(app.Key), "App selection updates the audio configuration", checks);
-                            Verify(model.AssignShortcut(new(0x4B, ShortcutModifiers.Control | ShortcutModifiers.Alt), false, app) is null,
-                                "Application mute shortcut is configurable", checks);
+                            Verify(model.Settings.ActiveGroup.Includes(app.Key), "Application selection updates audio configuration", checks);
+                            Verify(model.AssignShortcut(new(0x4B, ShortcutModifiers.Control | ShortcutModifiers.Alt), false, app) is null, "Application mute shortcut is configurable", checks);
                             model.AssignShortcut(new(), false, app);
                         }
-                        model.ThemeIndex = 2; model.Page = 0;
-                        break;
-                    case 1: Capture(window, Path.ChangeExtension(report, ".dark.png")); model.Page = 1; break;
-                    case 2: Capture(window, Path.ChangeExtension(report, ".shortcuts.png")); model.Page = 2; break;
-                    case 3: Capture(window, Path.ChangeExtension(report, ".settings.png")); model.ThemeIndex = 1; model.Page = 3; break;
-                    case 4:
-                        Verify(Find<Button>(window).Any(b => b.Command == model.PreviewOverlayCommand), "Overlay preview controls are available", checks);
-                        Capture(window, Path.ChangeExtension(report, ".appearance.png"));
-                        model.OverlayWidth = 260; model.OverlayScale = 80; model.OverlayOffsetX = -45;
-                        Verify(model.Settings.Overlay.Width == 260 && model.Settings.Overlay.ScalePercent == 80 && model.Settings.Overlay.OffsetX == -45,
-                            "Fine overlay settings update configuration", checks);
-                        model.ResetOverlayCommand.Execute(null);
-                        model.Page = 0;
-                        Capture(window, Path.ChangeExtension(report, ".light.png"));
-                        Verify(!ThemeService.IsDark, "Light theme applies", checks);
-                        model.ThemeIndex = 2;
-                        Verify(ThemeService.IsDark, "Dark theme applies", checks);
-                        foreach (var app in model.Applications.ToArray()) app.IsSelected = false;
-                        model.AddApplication(Environment.ProcessPath!);
-                        setup = new SetupWindow(model) { Owner = window };
-                        setup.Show();
-                        break;
-                    case 5:
-                        Verify(setup?.IsLoaded == true, "Setup wizard loads", checks);
-                        Capture(setup!, Path.ChangeExtension(report, ".setup.png"));
-                        Click(setup!, "Пропустить проверку");
-                        break;
+                        model.ThemeIndex = 2; break;
+                    case 1:
+                        Shot(window, "home-dark"); model.OpenControlCommand.Execute(null); break;
+                    case 2:
+                        Verify(model.Page == 1 && model.ControlTab == 0, "Welcome opens wheel configuration", checks);
+                        Shot(window, "wheel"); model.ControlTab = 1; break;
+                    case 3: Shot(window, "applications"); model.ControlTab = 2; break;
+                    case 4: Shot(window, "shortcuts"); model.Page = 3; break;
+                    case 5: Shot(window, "preferences"); model.ThemeIndex = 1; model.Page = 0; break;
                     case 6:
-                        Verify(Find<TextBlock>(setup!).Any(t => t.Text == "Выберите приложения"), "Setup offers application selection", checks);
-                        Click(setup!, "Продолжить");
-                        break;
+                        Verify(!ThemeService.IsDark, "Light theme applies", checks); Shot(window, "home-light");
+                        model.ThemeIndex = 2; Verify(ThemeService.IsDark, "Dark theme applies", checks);
+                        model.OpenOverlayCommand.Execute(null); break;
                     case 7:
+                        Verify(liveOverlay.IsVisible && liveOverlay.PreviewPinned, "Editor pins the actual overlay on the display", checks);
+                        Verify(Find<Button>(window).Any(b => b.Command == model.PreviewOverlayCommand && b.IsVisible), "Editor exposes action previews", checks);
+                        model.OverlayWidth = 260; model.OverlayScale = 80; model.OverlayVolumeSeconds = .5;
+                        Verify(Math.Abs(liveOverlay.Width - 232) < 1, "Editor updates actual overlay width and scale immediately", checks);
+                        Shot(window, "overlay-appearance"); model.OverlayTab = 1;
+                        model.OverlayAnchorIndex = (int)OverlayAnchor.Center; model.SetOverlayOffsets(0, 0);
+                        originalBounds = liveOverlay.ScreenBounds; break;
+                    case 8:
+                        model.SetOverlayOffsets(20, 30);
+                        var moved = liveOverlay.ScreenBounds;
+                        Verify(Math.Abs(moved.X - originalBounds.X - 20 * liveOverlay.DpiScale) <= 2 && Math.Abs(moved.Y - originalBounds.Y - 30 * liveOverlay.DpiScale) <= 2,
+                            "Position fields move the real overlay in screen coordinates", checks);
+                        var previousX = model.OverlayOffsetX; var previousY = model.OverlayOffsetY;
+                        Verify(liveOverlay.StartPreviewDrag(new(100, 100)), "Pinned overlay accepts a placement drag", checks);
+                        liveOverlay.DragPreviewTo(new(140, 75)); liveOverlay.FinishDrag();
+                        Verify(Math.Abs(model.OverlayOffsetX - previousX - 40 / liveOverlay.DpiScale) <= 1
+                            && Math.Abs(model.OverlayOffsetY - previousY + 25 / liveOverlay.DpiScale) <= 1,
+                            "Dragging the real overlay commits its offsets to settings", checks);
+                        Shot(window, "overlay-placement"); model.OverlayTab = 2; break;
+                    case 9:
+                        model.OverlayAutomaticTracks = false;
+                        Verify(!model.Settings.Overlay.ShowAutomaticTrackChanges, "Automatic track notifications can be disabled", checks);
+                        Shot(window, "overlay-events"); break;
+                    case 10:
+                        Verify(liveOverlay.IsVisible && liveOverlay.PreviewPinned, "Pinned preview survives the normal notification timeout", checks);
+                        model.LiveOverlayPreview = false;
+                        Verify(!liveOverlay.IsVisible && !liveOverlay.PreviewPinned, "Disabling preview removes its real window", checks);
+                        model.LiveOverlayPreview = true; break;
+                    case 11:
+                        Verify(liveOverlay.IsVisible, "Preview can be enabled again", checks);
+                        window.Hide(); Verify(!liveOverlay.IsVisible && !liveOverlay.PreviewPinned, "Hiding the editor releases pinned preview", checks);
+                        window.Show(); model.Page = 0;
+                        Verify(!liveOverlay.PreviewPinned, "Leaving the editor releases pinned preview", checks);
+                        model.ResetOverlayCommand.Execute(null);
+                        window.Width = 940; window.Height = 680; break;
+                    case 12:
+                        Shot(window, "home-small"); window.Width = 1080; window.Height = 800;
+                        foreach (var item in model.Applications.ToArray()) item.IsSelected = false;
+                        model.AddApplication(Environment.ProcessPath!);
+                        setup = new SetupWindow(model) { Owner = window }; setup.Show(); break;
+                    case 13:
+                        Verify(setup?.IsLoaded == true, "Setup wizard loads", checks); Shot(setup!, "setup"); Click(setup!, "Пропустить проверку"); break;
+                    case 14:
+                        Verify(Find<TextBlock>(setup!).Any(t => t.Text == "Выберите приложения"), "Setup offers application selection", checks);
+                        Click(setup!, "Продолжить"); break;
+                    case 15:
                         Verify(Find<TextBlock>(setup!).Any(t => t.Text == "Проверьте управление"), "Setup offers live control check", checks);
-                        Click(setup!, "Начать пользоваться");
-                        setup = null;
+                        Click(setup!, "Начать пользоваться"); setup = null;
                         Verify(model.Settings.SetupCompleted, "Setup saves its completed state", checks);
                         overlay = new() { MediaProvider = () => new("Текущий трек", "Исполнитель", "Альбом", true) };
-                        overlay.Display(new("music", "Музыка", new(false, "Нет доступных приложений. Выберите приложения или включите в них звук.")));
-                        break;
-                    case 8:
-                        Verify(overlay?.IsVisible == true, "Overlay displays unavailable-target feedback", checks);
-                        Capture(overlay!, Path.ChangeExtension(report, ".overlay.png"));
-                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"])));
-                        break;
-                    case 9:
-                        Verify(Find<TextBlock>(overlay!).Any(t => t.Text == "Текущий трек"), "Volume overlay keeps the current song title visible", checks);
-                        Capture(overlay!, Path.ChangeExtension(report, ".volume.png"));
-                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .38, true), AudioFeedbackKind.Muted));
-                        break;
-                    case 10:
-                        Capture(overlay!, Path.ChangeExtension(report, ".mute.png"));
+                        overlay.Display(new("music", "Музыка", new(false, "Выберите приложения или включите в них звук."))); break;
+                    case 16:
+                        Verify(overlay?.IsVisible == true, "Unavailable target feedback is visible", checks); Shot(overlay!, "unavailable");
+                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"]))); break;
+                    case 17:
+                        Verify(Find<TextBlock>(overlay!).Any(t => t.Text == "Текущий трек"), "Music volume feedback includes the song title", checks);
+                        Shot(overlay!, "volume");
+                        motionPhase = Find<OverlayMotionSurface>(overlay!).Single().Phase;
+                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .62, false, ["Яндекс Музыка"]))); break;
+                    case 18:
+                        var motion = Find<OverlayMotionSurface>(overlay!).Single();
+                        Verify(!SystemParameters.ClientAreaAnimation || motion.Phase != motionPhase && motion.Energy > 0, "Light wave responds to the actual volume action", checks);
+                        Shot(overlay!, "motion");
+                        overlay!.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .62, true), AudioFeedbackKind.Muted)); break;
+                    case 19:
+                        Shot(overlay!, "mute");
                         overlay!.DisplayMedia(new(MediaCommand.Next, new("Предыдущий трек", "Исполнитель", "Альбом", true),
-                            new("Новый трек с длинным названием", "Исполнитель", "Альбом", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Следующий трек", TrackChanged: true));
-                        break;
-                    case 11:
-                        Capture(overlay!, Path.ChangeExtension(report, ".track.png"));
-                        overlay!.DisplaySelection(new([new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true)], "browser", false));
-                        break;
-                    case 12:
-                        Capture(overlay!, Path.ChangeExtension(report, ".selection.png"));
-                        Verify(overlay!.IsVisible, "Application chooser stays visible before modifier release", checks);
-                        overlay.DisplaySelection(new([new("browser", "Браузер", .65, false, true)], "browser", true));
-                        break;
-                    case 13:
-                        Capture(overlay!, Path.ChangeExtension(report, ".selected.png"));
-                        Verify(overlay!.IsVisible, "Application chooser confirms the committed target", checks);
-                        overlay.ApplySettings(new() { Width = 260, ScalePercent = 80, Anchor = OverlayAnchor.TopRight, OffsetX = -20 });
-                        overlay.Preview("track", new("Длинное название текущего трека", "Исполнитель", "Альбом", true,
-                            Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)));
-                        break;
-                    case 14:
-                        Verify(Math.Abs(overlay!.Width - 232) < 1, "Overlay applies configured width and scale", checks);
-                        Verify(Find<TextBlock>(overlay).Any(t => t.Text == "Длинное название текущего трека"), "Track overlay includes the actual title", checks);
-                        Verify(Find<Controls.TrackProgress>(overlay).Any(p => p.Progress > 0), "Track overlay includes the available timeline", checks);
-                        Capture(overlay, Path.ChangeExtension(report, ".compact.png"));
+                            new("Новый трек с длинным названием", "Исполнитель", "Альбом", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Следующий трек", TrackChanged: true)); break;
+                    case 20:
+                        Verify(Find<TrackProgress>(overlay!).Any(p => p.Progress > 0), "Track overlay includes its available timeline", checks);
+                        Shot(overlay!, "track");
+                        overlay!.DisplaySelection(new([new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true)], "music", false)); break;
+                    case 21:
+                        overlay!.DisplaySelection(new([new("music", "Яндекс Музыка", .38, false, true), new("browser", "Браузер", .65, false, true)], "browser", false)); break;
+                    case 22:
+                        Verify(overlay!.IsVisible, "Application chooser stays visible before release", checks); Shot(overlay, "selection");
+                        overlay.DisplaySelection(new([new("browser", "Браузер", .65, false, true)], "browser", true)); break;
+                    case 23:
+                        Verify(overlay!.IsVisible, "Application chooser confirms release", checks); Shot(overlay, "selected");
+                        overlay.AnimationsEnabled = false;
+                        overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .2, false, ["Яндекс Музыка"])));
+                        Verify(Find<OverlayMotionSurface>(overlay).Single().Energy == 0, "Reduced motion clears the animated lighting", checks);
+                        overlay.MediaProvider = () => lateTrack; overlay.SetPreviewPinned(true); break;
+                    case 24: lateTrack = new("Позднее название трека", "Исполнитель", "", true); break;
+                    case 25: break;
+                    case 26: break;
+                    case 27:
+                        Verify(Find<TextBlock>(overlay!).Any(t => t.Text == "Позднее название трека"), "Pinned preview refreshes metadata that arrives after opening", checks);
+                        overlay!.SetPreviewPinned(false);
                         overlay.Close(); overlay = null;
                         File.WriteAllText(report, JsonSerializer.Serialize(new { success = true, checks, applications = model.Applications.Count,
                             width = window.ActualWidth, height = window.ActualHeight }, SettingsStore.JsonOptions));
@@ -140,8 +172,9 @@ public static class UiVerification
     public static void Capture(Window window, string path)
     {
         window.UpdateLayout();
-        var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        image.Render(window);
+        var visual = window.WindowStyle == WindowStyle.None ? (FrameworkElement)window : (FrameworkElement)window.Content;
+        var image = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        image.Render(visual);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(path); encoder.Save(file);
     }

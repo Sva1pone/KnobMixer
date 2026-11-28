@@ -11,6 +11,7 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolVisibility" />
             <local:PageVisibilityConverter x:Key="PageVisibility" />
+            <local:PageSelectionConverter x:Key="PageSelection" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -60,7 +60,8 @@ public sealed class YandexMediaController : IMediaController, IDisposable
                             var pending = changed && DateTime.UtcNow < pendingUntil ? pendingTrackCommand : null;
                             FeedbackReady?.Invoke(new(pending, pending is null ? before : pendingPrevious, after,
                                 changed ? pending == MediaCommand.Next ? "Следующий трек" : pending == MediaCommand.Previous ? "Предыдущий трек" : "Сейчас играет"
-                                    : after.Playing ? "Воспроизведение" : "Пауза", TrackChanged: changed));
+                                    : after.Playing ? "Воспроизведение" : "Пауза", TrackChanged: changed,
+                                Origin: pending is null ? MediaFeedbackOrigin.Automatic : MediaFeedbackOrigin.Manual));
                             if (changed) { pendingTrackCommand = null; pendingPrevious = null; }
                         }
                     }

@@ -20,6 +20,7 @@ public sealed class SetupWindow : Window
     public SetupWindow(MainViewModel model)
     {
         this.model = model; previousEnabled = model.Enabled;
+        SetResourceReference(StyleProperty, typeof(Window));
         Title = "Настроить крутилку · KnobMixer"; Width = 640; Height = 650;
         MinWidth = 560; MinHeight = 560; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var layout = new Grid { Margin = new(30) };

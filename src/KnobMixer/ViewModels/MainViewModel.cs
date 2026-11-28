@@ -24,6 +24,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool synchronizing;
     private ControllerState? lastState;
     private int page;
+    private int controlTab;
+    private int overlayTab;
+    private bool liveOverlayPreview = true;
     private volatile bool disposed;
     public bool IsReview { get; }
     public AudioController Controller { get; }
@@ -44,7 +47,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string SelectionSummary { get => selectionSummary; private set => Set(ref selectionSummary, value); }
     public string Status { get => status; private set => Set(ref status, value); }
     public string LastInput { get => lastInput; private set => Set(ref lastInput, value); }
-    public int Page { get => page; set => Set(ref page, value); }
+    public int Page { get => page; set { if (Set(ref page, value)) PreviewVisibilityChanged?.Invoke(); } }
+    public int ControlTab { get => controlTab; set => Set(ref controlTab, value); }
+    public int OverlayTab { get => overlayTab; set => Set(ref overlayTab, value); }
+    public bool LiveOverlayPreview { get => liveOverlayPreview; set { if (Set(ref liveOverlayPreview, value)) PreviewVisibilityChanged?.Invoke(); } }
+    public string KnobIncreaseLabel => ShortcutText.Format(settings.Knob.Increase);
+    public string KnobDecreaseLabel => ShortcutText.Format(settings.Knob.Decrease);
+    public string KnobMuteLabel => ShortcutText.Format(settings.Knob.Mute);
+    public string CycleModifierLabel => settings.CycleModifier == ShortcutModifiers.Control ? "Ctrl" : settings.CycleModifier == ShortcutModifiers.Alt ? "Alt" : "Shift";
+    public string CycleBindingLabel => CycleModifierLabel + " + поворот";
+    public string CycleInstruction => "Зажмите " + CycleModifierLabel + " и поверните крутилку, чтобы указать, чем управлять.";
     public string Search { get => search; set { if (Set(ref search, value)) { ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications)); } } }
     public bool OnlySelected { get => onlySelected; set { if (Set(ref onlySelected, value)) { ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications)); } } }
     public bool NoVisibleApplications => ApplicationsView.IsEmpty;
@@ -92,6 +104,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool OverlayPrevious { get => settings.Overlay.ShowPreviousTrack; set => UpdateOverlay(o => o with { ShowPreviousTrack = value }); }
     public bool OverlayTimeline { get => settings.Overlay.ShowTimeline; set => UpdateOverlay(o => o with { ShowTimeline = value }); }
     public bool OverlayTrackOnVolume { get => settings.Overlay.ShowTrackOnVolume; set => UpdateOverlay(o => o with { ShowTrackOnVolume = value }); }
+    public bool OverlayAutomaticTracks { get => settings.Overlay.ShowAutomaticTrackChanges; set => UpdateOverlay(o => o with { ShowAutomaticTrackChanges = value }); }
+    public int OverlayMotionIntensity { get => settings.Overlay.MotionIntensityPercent; set => UpdateOverlay(o => o with { MotionIntensityPercent = value }); }
     public bool YandexMediaKeys { get => settings.YandexMediaKeys; set { if (value != YandexMediaKeys) Change(settings with { YandexMediaKeys = value }); } }
     public bool ApplicationCycling { get => settings.ApplicationCycling; set { if (value != ApplicationCycling) Change(settings with { ApplicationCycling = value }); } }
     public int CycleModifierIndex
@@ -147,12 +161,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand UseGroupCommand { get; }
     public RelayCommand PreviewOverlayCommand { get; }
     public RelayCommand ResetOverlayCommand { get; }
+    public RelayCommand OpenControlCommand { get; }
+    public RelayCommand OpenOverlayCommand { get; }
     public event Action<Feedback>? FeedbackReceived;
     public event Action<MediaFeedback>? MediaFeedbackReceived;
     public event Action<ApplicationSelection>? SelectionFeedbackReceived;
     public event Action<AppTheme>? ThemeChanged;
     public event Action<OverlaySettings>? OverlaySettingsChanged;
     public event Action<string>? OverlayPreviewRequested;
+    public event Action? PreviewVisibilityChanged;
     public event Action? SetupRequested;
     public event Action<bool, ApplicationItem?>? ShortcutRequested;
     public event Func<string?>? GroupNameRequested;
@@ -161,7 +178,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public event Action<ControlInput>? SetupInput;
     public event Action<Shortcut>? ShortcutCaptured;
 
-    public MainViewModel(SettingsStore store, MixerSettings settings, Dispatcher dispatcher, bool isReview, bool initializeMedia = true)
+    public MainViewModel(SettingsStore store, MixerSettings settings, Dispatcher dispatcher, bool isReview, bool initializeMedia = true, bool injectedInputOnly = false)
     {
         this.store = store; this.settings = settings.Normalize(); this.dispatcher = dispatcher; IsReview = isReview;
         ApplicationsView = CollectionViewSource.GetDefaultView(Applications);
@@ -179,7 +196,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Controller.StateChanged += state => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => UpdateState(state)); };
         Controller.FeedbackReady += feedback => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => FeedbackReceived?.Invoke(feedback)); };
         Controller.SelectionReady += selection => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => SelectionFeedbackReceived?.Invoke(selection)); };
-        Keyboard = new(this.settings, action => dispatcher.BeginInvoke(action));
+        Keyboard = new(this.settings, action => dispatcher.BeginInvoke(action), injectedInputOnly);
         Keyboard.InputReceived += HandleInput;
         saveTimer = new(TimeSpan.FromMilliseconds(450), DispatcherPriority.Background, (_, _) => Save(), dispatcher);
         saveTimer.Stop();
@@ -209,6 +226,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         UseGroupCommand = new(_ => Controller.UseGroup());
         PreviewOverlayCommand = new(kind => OverlayPreviewRequested?.Invoke(kind as string ?? "volume"));
         ResetOverlayCommand = new(_ => UpdateOverlay(_ => new()));
+        OpenControlCommand = new(_ => { ControlTab = 0; Page = 1; if (!this.settings.SetupCompleted) SetupRequested?.Invoke(); });
+        OpenOverlayCommand = new(_ => Page = 2);
         UpdateKnownApplications(this.settings.KnownApplications);
         RefreshSelection();
         if (store.LoadWarning is not null) Status = store.LoadWarning;
@@ -223,7 +242,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Controller.UpdateSettings(settings);
         saveTimer.Stop(); saveTimer.Start();
         foreach (var property in new[] { nameof(Enabled), nameof(EnabledLabel), nameof(ShowOverlay), nameof(AnimateOverlay), nameof(YandexMediaKeys),
-            nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication) }) Raise(property);
+            nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication),
+            nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(CycleBindingLabel), nameof(CycleModifierLabel), nameof(CycleInstruction) }) Raise(property);
         UpdateSummary();
     }
 
@@ -240,9 +260,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Change(settings with { Overlay = value });
         foreach (var property in new[] { nameof(OverlayWidth), nameof(OverlayScale), nameof(OverlayOpacity), nameof(OverlayAnchorIndex),
             nameof(OverlayMonitorIndex), nameof(OverlayMargin), nameof(OverlayOffsetX), nameof(OverlayOffsetY), nameof(OverlayVolumeSeconds),
-            nameof(OverlayTrackSeconds), nameof(OverlayArtwork), nameof(OverlayAlbum), nameof(OverlayPrevious), nameof(OverlayTimeline), nameof(OverlayTrackOnVolume) }) Raise(property);
+            nameof(OverlayTrackSeconds), nameof(OverlayArtwork), nameof(OverlayAlbum), nameof(OverlayPrevious), nameof(OverlayTimeline), nameof(OverlayTrackOnVolume),
+            nameof(OverlayAutomaticTracks), nameof(OverlayMotionIntensity) }) Raise(property);
         OverlaySettingsChanged?.Invoke(value);
     }
+
+    public void SetOverlayOffsets(int x, int y) => UpdateOverlay(o => o with { OffsetX = x, OffsetY = y });
 
     private void RaiseGroupProperties()
     {

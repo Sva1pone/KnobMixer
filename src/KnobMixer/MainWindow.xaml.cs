@@ -58,25 +58,7 @@ public partial class MainWindow : Window
 
     private void Navigate(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string value } && int.TryParse(value, out var page)) model.Page = page;
-    }
-
-    private void BeginDuckPreview(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is Button button) { button.CaptureMouse(); model.Controller.BeginDuck("preview"); e.Handled = true; }
-    }
-    private void EndDuckPreview(object sender, RoutedEventArgs e)
-    {
-        model.Controller.EndDuck("preview");
-        if (sender is Button { IsMouseCaptured: true } button) button.ReleaseMouseCapture();
-    }
-    private void DuckPreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key is Key.Space or Key.Enter && !e.IsRepeat) { model.Controller.BeginDuck("preview"); e.Handled = true; }
-    }
-    private void DuckPreviewKeyUp(object sender, KeyEventArgs e)
-    {
-        if (e.Key is Key.Space or Key.Enter) { model.Controller.EndDuck("preview"); e.Handled = true; }
+        if (sender is FrameworkElement { Tag: string value } && int.TryParse(value, out var page)) model.Page = page;
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)

@@ -16,5 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\KnobMixer.Windows\KnobMixer.Windows.csproj" />
     <Resource Include="Assets\KnobMixer.ico" />
+    <Resource Include="Assets\Guides\*.png" />
+    <Resource Include="Assets\Brand\*.png" />
   </ItemGroup>
 </Project>

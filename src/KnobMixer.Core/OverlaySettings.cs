@@ -19,11 +19,14 @@ public sealed record OverlaySettings
     public bool ShowPreviousTrack { get; init; } = true;
     public bool ShowTimeline { get; init; } = true;
     public bool ShowTrackOnVolume { get; init; } = true;
+    public bool ShowAutomaticTrackChanges { get; init; } = true;
+    public int MotionIntensityPercent { get; init; } = 65;
 
     public OverlaySettings Normalize() => this with
     {
         Width = Math.Clamp(Width, 220, 640), ScalePercent = Math.Clamp(ScalePercent, 60, 160),
         OpacityPercent = Math.Clamp(OpacityPercent, 50, 100),
+        MotionIntensityPercent = Math.Clamp(MotionIntensityPercent, 0, 100),
         Anchor = Enum.IsDefined(Anchor) ? Anchor : OverlayAnchor.BottomCenter,
         Monitor = Math.Max(-2, Monitor), EdgeMargin = Math.Clamp(EdgeMargin, 0, 300),
         OffsetX = Math.Clamp(OffsetX, -3000, 3000), OffsetY = Math.Clamp(OffsetY, -3000, 3000),
@@ -34,6 +37,13 @@ public sealed record OverlaySettings
 
 public static class OverlayPlacement
 {
+    public static (int X, int Y) OffsetsForPosition(double x, double y, double left, double top, double workWidth,
+        double workHeight, double width, double height, OverlaySettings settings, double dpiScale = 1)
+    {
+        var origin = Calculate(left, top, workWidth, workHeight, width, height, settings with { OffsetX = 0, OffsetY = 0 }, dpiScale);
+        return ((int)Math.Round((x - origin.X) / dpiScale), (int)Math.Round((y - origin.Y) / dpiScale));
+    }
+
     public static (double X, double Y) Calculate(double left, double top, double workWidth, double workHeight,
         double width, double height, OverlaySettings settings, double dpiScale = 1)
     {
