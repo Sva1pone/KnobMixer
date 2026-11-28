@@ -31,4 +31,4 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
-          gh release create "v$env:RELEASE_VERSION" --draft --title "KnobMixer $env:RELEASE_VERSION" --notes-file docs/release-notes.md artifacts/release/*
+          gh release create "v$env:RELEASE_VERSION" --draft --target $env:GITHUB_SHA --title "KnobMixer $env:RELEASE_VERSION" --notes-file docs/release-notes.md "artifacts/release/KnobMixer-$env:RELEASE_VERSION-Setup.exe" "artifacts/release/KnobMixer-$env:RELEASE_VERSION-win-x64.exe" artifacts/release/SHA256SUMS.txt

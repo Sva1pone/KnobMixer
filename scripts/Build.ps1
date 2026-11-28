@@ -30,7 +30,8 @@ try {
     if (-not $IsccPath) { throw 'Inno Setup ISCC.exe was not found. Pass -IsccPath.' }
     & $IsccPath "/DAppVersion=$Version" "/O$releaseDirectory" packaging/KnobMixer.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
-    $checksums = Get-ChildItem -LiteralPath $releaseDirectory -Filter '*.exe' | ForEach-Object {
+    $installer = Join-Path $releaseDirectory "KnobMixer-$Version-Setup.exe"
+    $checksums = Get-Item -LiteralPath $installer, $portable | ForEach-Object {
         $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
         '{0}  {1}' -f $hash.Hash.ToLowerInvariant(), $_.Name
     }
