@@ -18,11 +18,8 @@
                             </Grid>
                         </StackPanel></Border>
                         <Border Background="{DynamicResource BindingSurfaceBrush}" CornerRadius="10" Padding="16,14" Margin="0,12,0,0"><StackPanel>
-                            <TextBlock Text="Цвет и эффект" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="115" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="40" /></Grid.RowDefinitions>
-                                <TextBlock Text="Акцент" FontSize="14" VerticalAlignment="Center" /><ComboBox Grid.Column="1" SelectedIndex="{Binding OverlayAccentIndex}" VerticalAlignment="Center" MinHeight="31" FontSize="13" AutomationProperties.Name="Акцент плашки"><ComboBoxItem Content="Лавандовый" /><ComboBoxItem Content="Дымчато-синий" /><ComboBoxItem Content="Пыльно-розовый" /></ComboBox>
-                                <TextBlock Grid.Row="1" Text="Волна" FontSize="14" VerticalAlignment="Center" /><CheckBox Grid.Row="1" Grid.Column="1" Style="{StaticResource ToggleSwitch}" Content="Плавная анимация" FontSize="12" IsChecked="{Binding AnimateOverlay}" />
-                            </Grid>
+                            <TextBlock Text="Анимация" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Плавная анимация" FontSize="13" IsChecked="{Binding AnimateOverlay}" />
                         </StackPanel></Border>
                         <Border Background="{DynamicResource BindingSurfaceBrush}" CornerRadius="10" Padding="16,14" Margin="0,12,0,0"><StackPanel>
                             <TextBlock Text="Информация" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
@@ -95,7 +92,7 @@
                     <StackPanel>
                         <CheckBox Style="{StaticResource ToggleSwitch}" Content="Предпросмотр на экране" IsChecked="{Binding LiveOverlayPreview}" FontSize="15" FontWeight="SemiBold" />
                         <TextBlock Text="Перетащите плашку на экране" Style="{StaticResource SecondaryText}" Margin="0,4,0,12" />
-                        <controls:DesktopPreview OverlayImage="{Binding OverlayPreviewImage}" Height="276" />
+                        <controls:DesktopPreview OverlayImage="{Binding OverlayPreviewImage}" GripBrush="{DynamicResource PrimaryBrush}" Height="276" />
                         <UniformGrid Columns="3" Margin="0,12,0,0">
                             <Button Command="{Binding PreviewOverlayCommand}" CommandParameter="volume" ToolTip="Громкость" AutomationProperties.Name="Предпросмотр громкости" Margin="0,0,6,0" Padding="8,6">
                                 <StackPanel><controls:NavigationIcon Kind="speaker" Width="20" Height="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" /><TextBlock Text="Громкость" FontSize="11" Margin="0,4,0,0" /></StackPanel>

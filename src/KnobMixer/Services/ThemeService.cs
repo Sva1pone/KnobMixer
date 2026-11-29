@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.Windows.Media;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using static KnobMixer.Services.OverlayPalette;
 
 namespace KnobMixer.Services;
 
@@ -9,35 +10,50 @@ public static class ThemeService
 {
     public static bool IsDark { get; private set; }
     public static bool SystemIsDark => IsSystemDark();
-    public static void Apply(AppTheme theme)
+    private static bool? appliedDark;
+    private static Color captionColor;
+
+    public static void Apply(AppTheme theme, OverlayAccent accent = OverlayAccent.Lavender)
     {
         var dark = theme == AppTheme.Dark || theme == AppTheme.System && IsSystemDark();
         IsDark = dark;
         var resources = Application.Current.Resources;
-        resources.MergedDictionaries[0] = new ResourceDictionary
+        if (appliedDark != dark)
         {
-            Source = new Uri($"/PresentationFramework.Fluent;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Relative)
+            resources.MergedDictionaries[0] = new ResourceDictionary
+            {
+                Source = new Uri($"/PresentationFramework.Fluent;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Relative)
+            };
+            appliedDark = dark;
+        }
+        var darkPalette = From(new() { Theme = OverlayTheme.Dark, Accent = accent });
+        var lightPalette = From(new() { Theme = OverlayTheme.Light, Accent = accent });
+        var palette = dark ? darkPalette : lightPalette;
+        var tone = palette.Middle;
+        var ink = palette.Accent;
+        var canvas = dark ? Color.FromRgb(31, 32, 39) : Colors.White;
+        var buttonFill = dark ? darkPalette.Accent : lightPalette.Accent;
+        var buttonText = dark ? Color.FromRgb(25, 24, 32) : Colors.White;
+        var page = Blend(canvas, tone, dark ? .57 : .46);
+        var surface = Blend(canvas, tone, dark ? .80 : .24);
+        captionColor = Blend(canvas, tone, dark ? .8 : .64);
+        var colors = new Dictionary<string, Color>
+        {
+            ["PageBrush"] = page, ["SurfaceBrush"] = surface, ["SoftBrush"] = Blend(surface, ink, dark ? .15 : .09),
+            ["LineBrush"] = Blend(surface, ink, dark ? .24 : .18), ["TextBrush"] = palette.Text,
+            ["MutedBrush"] = palette.Secondary, ["AccentBrush"] = ink, ["AccentTextBrush"] = buttonText,
+            ["StepTextBrush"] = buttonText
         };
-        var colors = dark ? new Dictionary<string, string>
-        {
-            ["PageBrush"] = "#323137", ["SurfaceBrush"] = "#3C3A42", ["SoftBrush"] = "#49434F", ["LineBrush"] = "#514D58",
-            ["TextBrush"] = "#F1EDF5", ["MutedBrush"] = "#C0B9C6", ["AccentBrush"] = "#B9A6D3", ["AccentTextBrush"] = "#302736"
-        } : new Dictionary<string, string>
-        {
-            ["PageBrush"] = "#F4F3F5", ["SurfaceBrush"] = "#FCFBFD", ["SoftBrush"] = "#ECE7F2", ["LineBrush"] = "#DEDAE3",
-            ["TextBrush"] = "#29272E", ["MutedBrush"] = "#716B78", ["AccentBrush"] = "#8270AA", ["AccentTextBrush"] = "#FCFBFD"
-        };
-        foreach (var pair in colors) resources[pair.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Value));
-        resources["WindowBackdropBrush"] = Gradient(dark ? "#34323D" : "#F9F7FC", dark ? "#3E3B47" : "#F4F1F8", 50);
-        resources["SidebarBrush"] = Gradient(dark ? "#3D3A46" : "#F3F0F8", dark ? "#3C3945" : "#F7F4FB", 90);
-        resources["BindingSurfaceBrush"] = Gradient(dark ? "#4C4856" : "#F2EEF8", dark ? "#45424E" : "#F5F2F9", 90);
-        resources["ChromeBrush"] = Gradient(dark ? "#302E38" : "#EBE8F2", dark ? "#36343F" : "#F0EDF5", 0);
-        resources["StepBrush"] = Gradient(dark ? "#8E80B3" : "#DCD0F2", dark ? "#A391C5" : "#C9B9E7", 90);
-        resources["StepTextBrush"] = dark ? Brushes.White : new SolidColorBrush(Color.FromRgb(56, 44, 84));
-        resources["NavSelectedBrush"] = Gradient(dark ? "#756285" : "#E4D9F5", dark ? "#655172" : "#EDE3F9", 90);
-        resources["PrimaryBrush"] = Gradient(dark ? "#C4AEE0" : "#A68ACE", dark ? "#AD8EC7" : "#8A65B4", 90);
-        resources["ButtonRimBrush"] = Gradient(dark ? "#D7C7E9" : "#C4ACDE", dark ? "#8A739F" : "#815AA9", 90);
-        resources["AccentTextBrush"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? "#302339" : "#FFFFFF"));
+        foreach (var pair in colors) resources[pair.Key] = new SolidColorBrush(pair.Value);
+        resources["WindowBackdropBrush"] = Gradient(page, Blend(page, tone, .28), 50);
+        resources["SidebarBrush"] = Gradient(Blend(page, tone, .48), Blend(page, tone, .24), 90);
+        resources["BindingSurfaceBrush"] = Gradient(Blend(surface, ink, .09), Blend(surface, ink, .04), 90);
+        resources["ChromeBrush"] = Gradient(captionColor, Blend(captionColor, tone, .22), 0);
+        resources["StepBrush"] = Gradient(buttonFill, Blend(buttonFill, tone, .09), 90);
+        resources["NavSelectedBrush"] = Gradient(Blend(surface, ink, .24), Blend(surface, ink, .15), 90);
+        resources["PrimaryBrush"] = Gradient(buttonFill, Blend(buttonFill, dark ? tone : buttonText, dark ? .12 : .05), 90);
+        resources["ButtonRimBrush"] = Gradient(Blend(buttonFill, Colors.White, .28), Blend(buttonFill, Colors.Black, .15), 90);
+        resources["SystemAccentColor"] = buttonFill;
         if (SystemParameters.HighContrast)
         {
             resources["PageBrush"] = resources["SurfaceBrush"] = resources["SoftBrush"] = SystemColors.WindowBrush;
@@ -50,12 +66,14 @@ public static class ThemeService
             resources["StepTextBrush"] = SystemColors.HighlightTextBrush;
             resources["NavSelectedBrush"] = SystemColors.HighlightBrush;
             resources["AccentTextBrush"] = SystemColors.HighlightTextBrush;
+            resources["ButtonRimBrush"] = SystemColors.HighlightBrush;
+            resources["SystemAccentColor"] = SystemColors.HighlightColor;
+            captionColor = SystemColors.WindowColor;
         }
         foreach (Window window in Application.Current.Windows) ApplyCaption(window);
     }
 
-    private static LinearGradientBrush Gradient(string first, string second, double angle)
-        => new((Color)ColorConverter.ConvertFromString(first), (Color)ColorConverter.ConvertFromString(second), angle);
+    private static LinearGradientBrush Gradient(Color first, Color second, double angle) => new(first, second, angle);
 
     public static void ApplyCaption(Window window)
     {
@@ -63,7 +81,7 @@ public static class ThemeService
         if (handle == IntPtr.Zero) return;
         var dark = IsDark ? 1 : 0;
         DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-        var caption = IsDark ? 0x373132 : 0xF5F3F4;
+        var caption = captionColor.R | (captionColor.G << 8) | (captionColor.B << 16);
         DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
         var corners = 2; DwmSetWindowAttribute(handle, 33, ref corners, sizeof(int));
     }

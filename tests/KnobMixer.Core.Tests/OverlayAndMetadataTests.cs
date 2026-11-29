@@ -67,4 +67,33 @@ public sealed class OverlayAndMetadataTests
         Assert.False(empty.HasTitle); Assert.True(empty.MetadataPending);
         Assert.True(MediaMetadata.Merge(empty, new("Track", "Artist", "", true)).HasTitle);
     }
+
+    [Fact]
+    public void SwitchConfirmationWaitsThroughStaleAndMissingMetadata()
+    {
+        var before = new MediaTrack("Old track", "Artist", "Album", true);
+        Assert.False(MediaMetadata.ConfirmsChange(before, before with { Position = TimeSpan.FromSeconds(1) }));
+        Assert.False(MediaMetadata.ConfirmsChange(before, before with { Artist = "", Album = "" }));
+        Assert.False(MediaMetadata.ConfirmsChange(before, MediaMetadata.Merge(before, new("", "", "", true))));
+        Assert.True(MediaMetadata.ConfirmsChange(before, new("New track", "", "", true)));
+    }
+
+    [Fact]
+    public void SameTitleWithDifferentArtistDoesNotReuseArtwork()
+    {
+        var before = new MediaTrack("Track", "Artist", "Album", true, [1]);
+        var after = new MediaTrack("Track", "Different artist", "", true);
+        Assert.True(MediaMetadata.ConfirmsChange(before, after));
+        Assert.Equal(after, MediaMetadata.Merge(before, after));
+    }
+
+    [Fact]
+    public void LateDetailsMatchOnlyTheSameTrackAndSource()
+    {
+        var shown = new MediaTrack("Track", "Artist", "", true, SourceId: "Player.One");
+        Assert.True(MediaMetadata.MatchesDetails(shown, shown with { Album = "Album", Artwork = [1] }));
+        Assert.False(MediaMetadata.MatchesDetails(shown, shown with { SourceId = "Player.Two" }));
+        Assert.False(MediaMetadata.MatchesDetails(shown, shown with { Title = "Next track" }));
+        Assert.False(MediaMetadata.MatchesDetails(shown, shown with { Artist = "Other artist" }));
+    }
 }

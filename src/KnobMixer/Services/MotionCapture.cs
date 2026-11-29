@@ -6,12 +6,17 @@ namespace KnobMixer.Services;
 
 public static class MotionCapture
 {
-    public static void Record(string path, Action<bool> complete)
+    public static void Record(string path, Action<bool> complete, bool trackSwitch = false)
     {
-        var media = new YandexMediaController();
-        var overlay = new OverlayWindow { MediaProvider = () => media.Current ?? new("Текущий трек", "Исполнитель", "", true) };
+        var media = trackSwitch ? null : new YandexMediaController();
+        var overlay = new OverlayWindow { MediaProvider = () => media?.Current ?? new("Текущий трек", "Исполнитель", "", true) };
         overlay.ApplySettings(new() { Theme = OverlayTheme.Dark });
-        overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .2, false, ["Яндекс Музыка"])));
+        var previous = new MediaTrack("Тихий город", "Исполнитель", "Огни города", true, trackSwitch ? DemoArtwork(false) : null,
+            Position: TimeSpan.FromSeconds(85), Duration: TimeSpan.FromSeconds(214));
+        var next = previous with { Title = "Ночной поезд", Album = "После полуночи",
+            Artwork = trackSwitch ? DemoArtwork(true) : null, Position = TimeSpan.FromSeconds(12) };
+        if (trackSwitch) overlay.DisplayMedia(new(null, null, previous, "Сейчас играет"));
+        else overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .2, false, ["Яндекс Музыка"])));
         var encoder = new GifBitmapEncoder();
         var frame = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
@@ -19,9 +24,17 @@ public static class MotionCapture
         {
             try
             {
-                if (frame == 10) overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .68, false, ["Яндекс Музыка"])));
-                if (frame == 26) overlay.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .68, true, ["Яндекс Музыка"]), AudioFeedbackKind.Muted));
-                if (frame == 38) overlay.Display(new("music", "Яндекс Музыка", new(true, "Звук возвращён", .38, false, ["Яндекс Музыка"]), AudioFeedbackKind.Restored));
+                if (trackSwitch)
+                {
+                    if (frame == 10) overlay.DisplayMedia(new(MediaCommand.SwitchNext, previous, next, "Следующий трек", TrackChanged: true));
+                    if (frame == 32) overlay.DisplayMedia(new(MediaCommand.SwitchPrevious, next, previous, "Предыдущий трек", TrackChanged: true));
+                }
+                else
+                {
+                    if (frame == 10) overlay.Display(new("music", "Яндекс Музыка", new(true, "Громкость", .68, false, ["Яндекс Музыка"])));
+                    if (frame == 26) overlay.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .68, true, ["Яндекс Музыка"]), AudioFeedbackKind.Muted));
+                    if (frame == 38) overlay.Display(new("music", "Яндекс Музыка", new(true, "Звук возвращён", .38, false, ["Яндекс Музыка"]), AudioFeedbackKind.Restored));
+                }
                 overlay.UpdateLayout();
                 var snapshot = new RenderTargetBitmap((int)Math.Ceiling(overlay.ActualWidth), (int)Math.Ceiling(overlay.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 snapshot.Render(overlay);
@@ -36,16 +49,39 @@ public static class MotionCapture
                 frameMetadata.SetQuery("/grctlext/Delay", (ushort)6); frameMetadata.SetQuery("/grctlext/Disposal", (byte)2);
                 encoder.Frames.Add(BitmapFrame.Create(bitmap, null, frameMetadata, null));
                 if (++frame < 54) return;
-                timer.Stop(); overlay.Close(); media.Dispose(); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                timer.Stop(); overlay.Close(); media?.Dispose(); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 SaveTimedGif(encoder, path);
                 complete(true);
             }
             catch (Exception error)
             {
-                timer.Stop(); overlay.Close(); media.Dispose(); File.WriteAllText(Path.ChangeExtension(path, ".error.txt"), error.ToString()); complete(false);
+                timer.Stop(); overlay.Close(); media?.Dispose(); File.WriteAllText(Path.ChangeExtension(path, ".error.txt"), error.ToString()); complete(false);
             }
         };
         timer.Start();
+    }
+
+    private static byte[] DemoArtwork(bool night)
+    {
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+        {
+            var sky = new LinearGradientBrush(night ? Color.FromRgb(27, 32, 78) : Color.FromRgb(103, 39, 66),
+                night ? Color.FromRgb(80, 93, 143) : Color.FromRgb(227, 102, 91), 75);
+            drawing.DrawRectangle(sky, null, new Rect(0, 0, 112, 112));
+            var moon = new SolidColorBrush(night ? Color.FromRgb(177, 231, 223) : Color.FromRgb(255, 195, 135));
+            drawing.DrawEllipse(moon, null, new Point(71, 44), 21, 21);
+            drawing.DrawGeometry(new SolidColorBrush(Color.FromRgb(27, 29, 53)), null,
+                Geometry.Parse(night ? "M0,83 L29,62 56,82 88,67 112,79 112,112 0,112 Z"
+                    : "M0,74 L18,81 47,66 70,86 102,73 112,75 112,112 0,112 Z"));
+        }
+        var image = new RenderTargetBitmap(112, 112, 96, 96, PixelFormats.Pbgra32);
+        image.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     private static void SaveTimedGif(GifBitmapEncoder encoder, string path)

@@ -7,7 +7,10 @@ namespace KnobMixer.Controls;
 public sealed class DesktopPreview : FrameworkElement
 {
     public static readonly DependencyProperty OverlayImageProperty = DependencyProperty.Register(nameof(OverlayImage), typeof(ImageSource), typeof(DesktopPreview), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty GripBrushProperty = DependencyProperty.Register(nameof(GripBrush), typeof(Brush), typeof(DesktopPreview),
+        new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
     public ImageSource? OverlayImage { get => (ImageSource?)GetValue(OverlayImageProperty); set => SetValue(OverlayImageProperty, value); }
+    public Brush GripBrush { get => (Brush)GetValue(GripBrushProperty); set => SetValue(GripBrushProperty, value); }
     private readonly ImageSource? wallpaper = LoadWallpaper();
     private readonly ImageSource fallback = new BitmapImage(new Uri("pack://application:,,,/KnobMixer;component/Assets/Guides/volume.png"));
 
@@ -23,7 +26,7 @@ public sealed class DesktopPreview : FrameworkElement
         height = Math.Min(height, ActualHeight - 65);
         context.DrawImage(source, new(6, ActualHeight - height - 42, width, height));
         var center = new Point(ActualWidth - 17, ActualHeight - height - 42);
-        context.DrawEllipse(new SolidColorBrush(Color.FromRgb(156, 126, 192)), new Pen(new SolidColorBrush(Color.FromArgb(200, 245, 235, 255)), 1), center, 11, 11);
+        context.DrawEllipse(GripBrush, new Pen(new SolidColorBrush(Color.FromArgb(200, 245, 235, 255)), 1), center, 11, 11);
         var grip = new Pen(Brushes.White, 1.1);
         context.DrawLine(grip, new(center.X - 6, center.Y), new(center.X + 6, center.Y));
         context.DrawLine(grip, new(center.X, center.Y - 6), new(center.X, center.Y + 6));

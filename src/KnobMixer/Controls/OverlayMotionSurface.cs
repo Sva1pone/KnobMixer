@@ -9,15 +9,23 @@ public sealed class OverlayMotionSurface : FrameworkElement
         new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty EnergyProperty = DependencyProperty.Register(nameof(Energy), typeof(double), typeof(OverlayMotionSurface),
         new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    private static readonly DependencyProperty SweepProperty = DependencyProperty.Register("Sweep", typeof(double), typeof(OverlayMotionSurface),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
     public double Phase { get => (double)GetValue(PhaseProperty); set => SetValue(PhaseProperty, value); }
     public double Energy { get => (double)GetValue(EnergyProperty); set => SetValue(EnergyProperty, value); }
     private int direction = 1;
     private Color color = Color.FromRgb(185, 166, 211);
     public Color AccentColor { get; set; } = Color.FromRgb(191, 164, 222);
+    private double sweepStrength;
 
-    public void Respond(int turn, double intensity, bool muted, bool animate)
+    public void Respond(int turn, double intensity, bool muted, bool animate, bool trackChange = false)
     {
         direction = turn < 0 ? -1 : 1; color = muted ? Color.FromRgb(210, 161, 180) : AccentColor;
+        sweepStrength = intensity;
+        BeginAnimation(SweepProperty, animate && trackChange && intensity > 0
+            ? new DoubleAnimation(.01, 1, TimeSpan.FromMilliseconds(440))
+                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop }
+            : null);
         if (!animate || intensity <= 0) { BeginAnimation(EnergyProperty, null); Energy = 0; return; }
         var frames = new DoubleAnimationUsingKeyFrames();
         frames.KeyFrames.Add(new LinearDoubleKeyFrame(Energy, KeyTime.FromTimeSpan(TimeSpan.Zero)));
@@ -51,6 +59,15 @@ public sealed class OverlayMotionSurface : FrameworkElement
             var sheen = new LinearGradientBrush(Colors.Transparent, tint, 0);
             sheen.GradientStops.Add(new(tint, .78));
             context.DrawGeometry(null, new Pen(sheen, layer * 1.4), crest);
+        }
+        var sweep = (double)GetValue(SweepProperty);
+        if (sweep > 0 && sweep < 1)
+        {
+            var centerX = direction > 0 ? sweep : 1 - sweep;
+            var highlight = Color.FromArgb((byte)(180 * sweepStrength * Math.Sin(sweep * Math.PI)), color.R, color.G, color.B);
+            var trail = new RadialGradientBrush(highlight, Colors.Transparent)
+                { Center = new(centerX, 0), GradientOrigin = new(centerX, 0), RadiusX = .22, RadiusY = 1 };
+            context.DrawRectangle(trail, null, new Rect(0, 0, width, 2));
         }
         if (Energy < .001) return;
         var fraction = Phase - Math.Floor(Phase);

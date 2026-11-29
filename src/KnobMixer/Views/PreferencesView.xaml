@@ -7,8 +7,21 @@
 
             <Border Style="{StaticResource Surface}">
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><controls:NavigationIcon Kind="overlay" Width="22" Height="22" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" /><TextBlock Text="Тема окна" FontWeight="SemiBold" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><controls:NavigationIcon Kind="overlay" Width="22" Height="22" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" /><TextBlock Text="Оформление" FontWeight="SemiBold" /></StackPanel>
                     <ComboBox SelectedIndex="{Binding ThemeIndex}" Width="260" HorizontalAlignment="Left" AutomationProperties.Name="Оформление приложения"><ComboBoxItem Content="Как в Windows" /><ComboBoxItem Content="Светлое" /><ComboBoxItem Content="Тёмное" /></ComboBox>
+                    <TextBlock Text="Цвет интерфейса и плашки" Margin="0,16,0,7" />
+                    <ComboBox ItemsSource="{Binding ThemeColors}" SelectedIndex="{Binding ThemeColorIndex}" Width="260" HorizontalAlignment="Left"
+                              AutomationProperties.Name="Цвет интерфейса и плашки">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="15" Height="15" CornerRadius="4" Background="{Binding Swatch}"
+                                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,9,0" />
+                                    <TextBlock Text="{Binding Name}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <TextBlock Text="Работа в фоне" Style="{StaticResource SectionTitle}" Margin="0,26,0,10" />
                     <CheckBox Content="Запускать при входе в Windows" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding StartWithWindows}" />
 

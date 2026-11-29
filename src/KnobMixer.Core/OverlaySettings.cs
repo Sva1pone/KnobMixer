@@ -3,7 +3,7 @@ namespace KnobMixer.Core;
 public enum OverlayAnchor { TopLeft, TopCenter, TopRight, CenterLeft, Center, CenterRight, BottomLeft, BottomCenter, BottomRight }
 public enum OverlayTheme { System, Light, Dark }
 public enum OverlayShape { Rounded, SoftRectangle }
-public enum OverlayAccent { Lavender, Blue, Rose }
+public enum OverlayAccent { Lavender, Blue, Rose, Mint, Teal, Amber, Coral, Graphite }
 
 public sealed record OverlaySettings
 {

@@ -48,13 +48,19 @@ public sealed partial class YandexMediaController
                 Report("Запустите медиа в выбранном приложении");
                 return;
             }
-            var playback = selected.GetPlaybackInfo();
-            if (command is MediaCommand.SwitchNext or MediaCommand.SwitchPrevious or MediaCommand.ToggleSelectedPlayback)
+            if (command is MediaCommand.SwitchNext or MediaCommand.SwitchPrevious)
             {
-                var feedback = await ControlSelectedPlaybackAsync(selected, command, target.Name);
-                FeedbackReady?.Invoke(feedback);
+                lastSeek = null;
+                var beforeSwitch = await ReadTrackAsync(selected, ReferenceEquals(selected, session) ? current : null);
+                await SwitchTrackAsync(selected, command, beforeSwitch, target.Name);
                 return;
             }
+            if (command == MediaCommand.ToggleSelectedPlayback)
+            {
+                FeedbackReady?.Invoke(await ToggleSelectedPlaybackAsync(selected, target.Name));
+                return;
+            }
+            var playback = selected.GetPlaybackInfo();
             var timeline = selected.GetTimelineProperties();
             var duration = timeline.EndTime - timeline.StartTime;
             if (playback?.Controls.IsPlaybackPositionEnabled != true || duration <= TimeSpan.Zero)
@@ -102,32 +108,18 @@ public sealed partial class YandexMediaController
         }
     }
 
-    private async Task<MediaFeedback> ControlSelectedPlaybackAsync(MediaSession selected, MediaCommand command, string name)
+    private async Task<MediaFeedback> ToggleSelectedPlaybackAsync(MediaSession selected, string name)
     {
+        const MediaCommand command = MediaCommand.ToggleSelectedPlayback;
         var wasPlaying = selected.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        var accepted = command switch
-        {
-            MediaCommand.SwitchNext => await selected.TrySkipNextAsync(),
-            MediaCommand.SwitchPrevious => await selected.TrySkipPreviousAsync(),
-            _ => await selected.TryTogglePlayPauseAsync() || (wasPlaying ? await selected.TryPauseAsync() : await selected.TryPlayAsync())
-        };
+        var accepted = await selected.TryTogglePlayPauseAsync() || (wasPlaying ? await selected.TryPauseAsync() : await selected.TryPlayAsync());
         if (!accepted) return new(command, null, null, "Плеер не поддерживает эту команду", false, ApplicationName: name);
 
         lastSeek = null;
         var before = ReferenceEquals(selected, session) ? current : null;
-        var message = command switch
-        {
-            MediaCommand.SwitchNext => "Следующий трек или видео",
-            MediaCommand.SwitchPrevious => "Предыдущий трек или видео",
-            _ => wasPlaying ? "Пауза" : "Продолжение"
-        };
-        var properties = await selected.TryGetMediaPropertiesAsync();
-        var playing = selected.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        var (position, duration) = ReadTimeline(selected, playing);
-        var after = new MediaTrack(properties.Title ?? "", properties.Artist ?? "", properties.AlbumTitle ?? "",
-            playing, before?.Title == properties.Title ? before?.Artwork : null, position, duration);
-        var changed = command != MediaCommand.ToggleSelectedPlayback && before is not null && after.HasTitle && before.Identity != after.Identity;
-        return new(command, before, after, message, TrackChanged: changed, ApplicationName: name);
+        var after = await ReadTrackAsync(selected, before, readArtwork: true);
+        WatchTrackDetails(selected, after);
+        return new(command, before, after, wasPlaying ? "Пауза" : "Продолжение", ApplicationName: name);
     }
 
     private MediaSession? FindNavigationSession(MediaNavigationTarget target)

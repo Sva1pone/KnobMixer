@@ -50,7 +50,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public System.Windows.Media.ImageSource? CurrentTargetIcon => Applications.FirstOrDefault(a => settings.ActiveVolumeTarget.Includes(a.Key))?.Icon;
     public int OverlayThemeIndex { get => (int)settings.Overlay.Theme; set => UpdateOverlay(o => o with { Theme = (OverlayTheme)value }); }
     public int OverlayShapeIndex { get => (int)settings.Overlay.Shape; set => UpdateOverlay(o => o with { Shape = (OverlayShape)value }); }
-    public int OverlayAccentIndex { get => (int)settings.Overlay.Accent; set => UpdateOverlay(o => o with { Accent = (OverlayAccent)value }); }
+    public sealed record ThemeColorOption(string Name, System.Windows.Media.Brush Swatch)
+    {
+        public ThemeColorOption(string name, OverlayAccent accent) : this(name,
+            new System.Windows.Media.SolidColorBrush(OverlayPalette.From(new() { Theme = OverlayTheme.Dark, Accent = accent }).Accent)) { }
+    }
+    public IReadOnlyList<ThemeColorOption> ThemeColors { get; } =
+        [new("Лавандовый", OverlayAccent.Lavender), new("Дымчато-синий", OverlayAccent.Blue),
+         new("Пыльно-розовый", OverlayAccent.Rose), new("Мятный", OverlayAccent.Mint),
+         new("Бирюзовый", OverlayAccent.Teal), new("Янтарный", OverlayAccent.Amber),
+         new("Коралловый", OverlayAccent.Coral), new("Графитовый", OverlayAccent.Graphite)];
+    public int ThemeColorIndex
+    {
+        get => (int)settings.Overlay.Accent;
+        set { if (Enum.IsDefined((OverlayAccent)value)) UpdateOverlay(o => o with { Accent = (OverlayAccent)value }); }
+    }
     public bool OverlayHints { get => settings.Overlay.ShowHints; set => UpdateOverlay(o => o with { ShowHints = value }); }
     public int OverlaySizeIndex
     {
@@ -260,7 +274,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int ThemeIndex
     {
         get => (int)settings.Theme;
-        set { if (value is >= 0 and <= 2 && value != ThemeIndex) { Change(settings with { Theme = (AppTheme)value }); ThemeChanged?.Invoke(settings.Theme); } }
+        set { if (value is >= 0 and <= 2 && value != ThemeIndex) { Change(settings with { Theme = (AppTheme)value }); ThemeChanged?.Invoke(settings.Theme, settings.Overlay.Accent); } }
     }
     public string PolicyExample => PolicyIndex switch
     {
@@ -296,8 +310,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand OpenPreferencesCommand { get; }
     public event Action<Feedback>? FeedbackReceived;
     public event Action<MediaFeedback>? MediaFeedbackReceived;
+    public event Action<MediaTrack>? MediaTrackDetailsReceived;
     public event Action<ApplicationSelection>? SelectionFeedbackReceived;
-    public event Action<AppTheme>? ThemeChanged;
+    public event Action<AppTheme, OverlayAccent>? ThemeChanged;
     public event Action<OverlaySettings>? OverlaySettingsChanged;
     public event Action<string>? OverlayPreviewRequested;
     public event Action? PreviewVisibilityChanged;
@@ -322,6 +337,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Media = new();
             Media.FeedbackReady += feedback => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => MediaFeedbackReceived?.Invoke(feedback)); };
+            Media.TrackDetailsReady += details => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => MediaTrackDetailsReceived?.Invoke(details)); };
         }
         coordinator = new(Controller, Media);
         Controller.StateChanged += state => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(() => UpdateState(state)); };
@@ -362,7 +378,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OpenRepositoryCommand = new(_ => Open("https://github.com/Sva1pone/KnobMixer"));
         UseGroupCommand = new(_ => Controller.UseGroup());
         PreviewOverlayCommand = new(kind => OverlayPreviewRequested?.Invoke(kind as string ?? "volume"));
-        ResetOverlayCommand = new(_ => UpdateOverlay(_ => new()));
+        ResetOverlayCommand = new(_ => UpdateOverlay(overlay => new() { Accent = overlay.Accent }));
         OpenControlCommand = new(_ => { ControlTab = 0; Page = 1; if (!this.settings.SetupCompleted) SetupRequested?.Invoke(); });
         OpenOverlayCommand = new(_ => Page = 2);
         OpenPreferencesCommand = new(_ => Page = 3);
@@ -399,12 +415,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var value = update(settings.Overlay).Normalize();
         if (value == settings.Overlay) return;
+        var colorChanged = value.Accent != settings.Overlay.Accent;
         Change(settings with { Overlay = value });
         foreach (var property in new[] { nameof(OverlayWidth), nameof(OverlayScale), nameof(OverlayOpacity), nameof(OverlayAnchorIndex),
             nameof(OverlayMonitorIndex), nameof(OverlayMargin), nameof(OverlayOffsetX), nameof(OverlayOffsetY), nameof(OverlayVolumeSeconds),
             nameof(OverlayTrackSeconds), nameof(OverlayArtwork), nameof(OverlayAlbum), nameof(OverlayPrevious), nameof(OverlayTimeline), nameof(OverlayTrackOnVolume),
             nameof(OverlayAutomaticTracks), nameof(OverlayMotionIntensity), nameof(OverlayThemeIndex), nameof(OverlayShapeIndex),
-            nameof(OverlayAccentIndex), nameof(OverlayHints), nameof(OverlaySizeIndex) }) Raise(property);
+            nameof(ThemeColorIndex), nameof(OverlayHints), nameof(OverlaySizeIndex) }) Raise(property);
+        if (colorChanged) ThemeChanged?.Invoke(settings.Theme, value.Accent);
         OverlaySettingsChanged?.Invoke(value);
     }
 

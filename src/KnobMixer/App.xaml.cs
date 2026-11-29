@@ -30,7 +30,7 @@ public partial class App : Application
         var backgroundStart = e.Args.Contains("--background") || PackageStartup.IsStartupActivation();
         if (e.Args.FirstOrDefault() == "--capture-motion" && e.Args.Length > 1)
         {
-            try { ThemeService.Apply(AppTheme.Dark); MotionCapture.Record(e.Args[1], success => Shutdown(success ? 0 : 1)); }
+            try { ThemeService.Apply(AppTheme.Dark); MotionCapture.Record(e.Args[1], success => Shutdown(success ? 0 : 1), e.Args.Contains("--track")); }
             catch (Exception error) { File.WriteAllText(Path.ChangeExtension(e.Args[1], ".error.txt"), error.ToString()); Shutdown(1); }
             return;
         }
@@ -80,7 +80,7 @@ public partial class App : Application
             settings = settings with { StartWithWindows = PackageStartup.GetEnabledAsync().GetAwaiter().GetResult() };
         if (!settings.SetupCompleted) settings = settings with { Enabled = false };
         if (review || smoke) settings = settings with { Enabled = false, SetupCompleted = true, StartWithWindows = false, YandexMediaKeys = false };
-        ThemeService.Apply(settings.Theme);
+        ThemeService.Apply(settings.Theme, settings.Overlay.Accent);
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
         { if (sender is Window loadedWindow) ThemeService.ApplyCaption(loadedWindow); }));
         model = new(store, settings, Dispatcher, review || smoke, !smoke, smoke);
@@ -101,6 +101,7 @@ public partial class App : Application
         model.ThemeChanged += ThemeService.Apply;
         model.FeedbackReceived += feedback => { if (model.ShowOverlay) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.Display(feedback); } };
         model.MediaFeedbackReceived += feedback => { if (OverlayEventPolicy.ShouldDisplayMedia(model.ShowOverlay, model.Settings.Overlay, feedback)) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
+        model.MediaTrackDetailsReceived += overlay.RefreshMediaDetails;
         model.SelectionFeedbackReceived += selection => { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
         CreateTray();
         if (!review && !smoke && !PackageStartup.HasIdentity) StartUpdates();

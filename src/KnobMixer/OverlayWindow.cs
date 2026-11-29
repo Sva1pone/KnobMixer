@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using KnobMixer.Controls;
@@ -17,12 +16,11 @@ public sealed class OverlayWindow : Window
     private Brush Accent = new SolidColorBrush(Color.FromRgb(191, 164, 222));
     private OverlayPalette palette = OverlayPalette.From(new() { Theme = OverlayTheme.Dark });
     private readonly Border card;
+    private readonly Grid composition = new();
     private readonly Grid body = new() { Margin = new(13, 12, 13, 12) };
     private readonly OverlayMotionSurface motion = new() { IsHitTestVisible = false };
     private readonly TextBlock previewGrip;
     private readonly DispatcherTimer timer;
-    private readonly TranslateTransform offset = new();
-    private readonly ScaleTransform scale = new(1, 1);
     private readonly VolumeRing ring = new() { Width = 56, Height = 56 };
     private readonly ApplicationIcons icons = new();
     private int generation;
@@ -36,6 +34,9 @@ public sealed class OverlayWindow : Window
     private ApplicationSelection? lastSelection;
     private TrackProgress? timelineProgress;
     private TextBlock? timelineText;
+    private Border? mediaCover;
+    private TextBlock? mediaArtist;
+    private TextBlock? mediaAlbum;
     private MediaTrack? shownTrack;
     private readonly DispatcherTimer playbackTimer;
     private bool preview;
@@ -45,7 +46,6 @@ public sealed class OverlayWindow : Window
     private MonitorPoint dragStart;
     private Rectangle dragRectangle;
     private MonitorInfo dragMonitor;
-    private int contentGeneration;
     private string previewKind = "volume";
     private string? previewTrackIdentity;
     private string? previousSelectionKey;
@@ -62,21 +62,19 @@ public sealed class OverlayWindow : Window
 
     public OverlayWindow()
     {
-        Width = 324; SizeToContent = SizeToContent.Height; WindowStyle = WindowStyle.None;
+        Width = 300; SizeToContent = SizeToContent.Height; WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         AllowsTransparency = true; Background = Brushes.Transparent;
-        var transforms = new TransformGroup(); transforms.Children.Add(scale); transforms.Children.Add(offset);
-        card = new Border { Margin = new(12), CornerRadius = new(16),
+        Template = new ControlTemplate(typeof(Window)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        card = new Border { CornerRadius = new(16),
             Background = new SolidColorBrush(Color.FromArgb(247, 64, 61, 71)), BorderBrush = new SolidColorBrush(Color.FromArgb(40, 227, 216, 239)),
-            BorderThickness = new(1), RenderTransform = transforms, RenderTransformOrigin = new(.5, .5),
-            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 5, Opacity = .3, Color = Colors.Black } };
-        var composition = new Grid();
+            BorderThickness = new(1) };
         composition.RowDefinitions.Add(new() { Height = GridLength.Auto }); composition.RowDefinitions.Add(new() { Height = GridLength.Auto });
         Grid.SetRowSpan(motion, 2); composition.Children.Add(motion);
         previewGrip = Label("Предпросмотр · перетащите", 10, Accent, margin: new(13, 10, 13, 0));
         previewGrip.Visibility = Visibility.Collapsed; composition.Children.Add(previewGrip);
         Grid.SetRow(body, 1); composition.Children.Add(body);
-        composition.SizeChanged += (_, _) => composition.Clip = new RectangleGeometry(new Rect(composition.RenderSize), card.CornerRadius.TopLeft - 1, card.CornerRadius.TopLeft - 1);
+        card.SizeChanged += (_, _) => ClipCard();
         card.Child = composition; Content = card;
         timer = new() { Interval = TimeSpan.FromSeconds(1.65) };
         timer.Tick += (_, _) => FadeOut();
@@ -93,17 +91,24 @@ public sealed class OverlayWindow : Window
     {
         settings = value.Normalize();
         palette = OverlayPalette.From(settings); White = new SolidColorBrush(palette.Text); Secondary = new SolidColorBrush(palette.Secondary); Accent = new SolidColorBrush(palette.Accent);
-        Width = settings.Width * settings.ScalePercent / 100d + 24;
+        Width = settings.Width * settings.ScalePercent / 100d;
         card.LayoutTransform = new ScaleTransform(settings.ScalePercent / 100d, settings.ScalePercent / 100d);
         card.Background = palette.Surface(settings.OpacityPercent);
         card.BorderBrush = new LinearGradientBrush(Color.FromArgb(170, palette.Rim.R, palette.Rim.G, palette.Rim.B), Color.FromArgb(80, palette.Rim.R, palette.Rim.G, palette.Rim.B), 90);
         card.CornerRadius = new(settings.Shape == OverlayShape.Rounded ? 19 : 10);
+        ClipCard();
         previewGrip.Foreground = Accent; motion.AccentColor = palette.Accent;
         motion.InvalidateVisual(); ring.InvalidateVisual();
         if (!IsVisible) return;
         if (lastVolume is { } volume) Display(volume);
         else if (lastMedia is { } media) DisplayMedia(media);
         else if (lastSelection is { } selection) DisplaySelection(selection);
+    }
+
+    private void ClipCard()
+    {
+        var radius = card.CornerRadius.TopLeft;
+        card.Clip = new RectangleGeometry(new Rect(card.RenderSize), radius, radius);
     }
 
     public void Preview(string kind, MediaTrack? track)
@@ -190,7 +195,7 @@ public sealed class OverlayWindow : Window
         {
             var reason = Label(feedback.Result.Message, 11, Secondary, margin: new(0, 10, 0, 0)); reason.TextWrapping = TextWrapping.Wrap; panel.Children.Add(reason);
         }
-        SetBody(panel, feedback.Kind is AudioFeedbackKind.Muted or AudioFeedbackKind.Restored); Present(feedback.Result.Changed ? settings.VolumeSeconds : Math.Max(3, settings.VolumeSeconds));
+        SetBody(panel); Present(feedback.Result.Changed ? settings.VolumeSeconds : Math.Max(3, settings.VolumeSeconds));
         Respond(direction, feedback.Result.Muted);
     }
     public void DisplayMedia(MediaFeedback feedback)
@@ -199,48 +204,117 @@ public sealed class OverlayWindow : Window
         if (selecting) { deferredMedia = feedback; return; }
         lastMedia = feedback; lastVolume = null; lastSelection = null;
         var grid = new Grid(); grid.ColumnDefinitions.Add(new() { Width = new(settings.ShowArtwork ? 52 : 0) }); grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var artwork = GetArtwork(feedback.Current?.Artwork);
-        var cover = new Border { Width = 52, Height = 52, CornerRadius = new(9), Background = new SolidColorBrush(Color.FromRgb(85, 76, 97)), ClipToBounds = true, VerticalAlignment = VerticalAlignment.Top };
-        var symbol = feedback.IsTargeted ? feedback.Command == MediaCommand.ToggleSelectedPlayback
-            ? feedback.Message == "Пауза" ? "Ⅱ" : "▶" : feedback.Direction > 0 ? "→" : "←" : "♪";
+        var song = feedback.IsTrackSwitch && !feedback.TrackChanged ? null : feedback.Current;
+        var artwork = GetArtwork(song?.Artwork);
+        var cover = new Border { Width = 52, Height = 52, CornerRadius = new(9),
+            Background = new SolidColorBrush(Color.FromArgb(34, palette.Accent.R, palette.Accent.G, palette.Accent.B)),
+            ClipToBounds = true, VerticalAlignment = VerticalAlignment.Top };
+        var symbol = feedback.Command == MediaCommand.ToggleSelectedPlayback ? feedback.Message == "Пауза" ? "Ⅱ" : "▶" : "♪";
         cover.Child = artwork is null ? new TextBlock { Text = symbol, FontSize = 26, Foreground = Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-            : new Image { Source = artwork, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 52, 52), 9, 9) };
+            : BuildCoverImage(artwork);
+        mediaCover = settings.ShowArtwork ? cover : null;
         if (settings.ShowArtwork) grid.Children.Add(cover);
+        if (feedback.Success && (feedback.IsTrackSwitch || feedback.TrackChanged))
+        {
+            grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var arrow = new TrackSwitchCue(palette.Accent, feedback.Direction,
+                Animate && !captureMode ? settings.MotionIntensityPercent / 100d : 0)
+                { Margin = new(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(arrow, 2);
+            grid.Children.Add(arrow);
+        }
         var details = new StackPanel { Margin = new(settings.ShowArtwork ? 11 : 0, 0, 0, 0) }; Grid.SetColumn(details, 1); grid.Children.Add(details);
         details.Children.Add(Label(feedback.Message, 10, Accent, FontWeights.SemiBold));
-        var song = feedback.Current;
         shownTrack = song;
         var title = TrackTitle(song?.HasTitle == true ? song.Title : feedback.IsTargeted ? feedback.ApplicationName ?? "Управление медиа"
             : feedback.Success ? "Получаем название трека…" : "Яндекс Музыка");
         title.ToolTip = song?.Title; details.Children.Add(title);
-        if (!string.IsNullOrWhiteSpace(song?.Artist)) details.Children.Add(Label(song.Artist, 11, Secondary, margin: new(0, 3, 0, 0)));
-        if (settings.ShowAlbum && !string.IsNullOrWhiteSpace(song?.Album)) details.Children.Add(Label(song.Album, 10, Secondary, margin: new(0, 3, 0, 0)));
+        mediaArtist = Label("", 11, Secondary, margin: new(0, 3, 0, 0));
+        mediaAlbum = Label("", 10, Secondary, margin: new(0, 3, 0, 0));
+        details.Children.Add(mediaArtist); details.Children.Add(mediaAlbum);
+        SetMetadataLine(mediaArtist, song?.Artist);
+        SetMetadataLine(mediaAlbum, settings.ShowAlbum ? song?.Album : null);
         var panel = new StackPanel(); panel.Children.Add(grid);
         timelineProgress = null; timelineText = null;
         if (settings.ShowTimeline && song?.Duration > TimeSpan.Zero)
         {
             timelineProgress = new() { Height = 6, Margin = new(0, 9, 0, 5), AccentColor = palette.Accent };
             timelineText = Label("", 10, Secondary); panel.Children.Add(timelineProgress); panel.Children.Add(timelineText); RefreshTimeline();
-            if (feedback.IsNavigation && Animate && feedback.Previous is { } before)
+            if (Animate && !captureMode && (feedback.TrackChanged || feedback.IsNavigation && feedback.Previous is not null))
+            {
+                var start = feedback.IsNavigation && feedback.Previous is { } before
+                    ? Math.Clamp(before.Position.TotalSeconds / song.Duration.TotalSeconds, 0, 1) : 0;
                 timelineProgress.BeginAnimation(TrackProgress.ProgressProperty,
-                    new DoubleAnimation(Math.Clamp(before.Position.TotalSeconds / song.Duration.TotalSeconds, 0, 1),
-                        timelineProgress.Progress, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
+                    new DoubleAnimation(start, timelineProgress.Progress, TimeSpan.FromMilliseconds(feedback.TrackChanged ? 270 : 160))
+                    { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+            }
         }
         if (settings.ShowPreviousTrack && feedback.TrackChanged && feedback.Previous is { HasTitle: true } previous)
         {
             var from = Label("Было: " + previous.Title + " · " + previous.Artist, 10, Secondary, margin: new(0, 8, 0, 0));
             from.ToolTip = previous.Title + " — " + previous.Artist; panel.Children.Add(from);
+            if (Animate && !captureMode)
+            {
+                from.Opacity = 0;
+                from.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120))
+                { BeginTime = TimeSpan.FromMilliseconds(240) });
+            }
         }
         else if (!feedback.Success && !feedback.IsTargeted) details.Children.Add(Label("Другие приложения не затронуты", 11, Secondary, margin: new(0, 9, 0, 0)));
-        SetBody(panel, feedback.TrackChanged, feedback.Direction);
-        if (Animate)
+        SetBody(panel);
+        if (Animate && !captureMode)
         {
             var slide = new TranslateTransform(); details.RenderTransform = slide;
-            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(feedback.Direction * 10, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            details.BeginAnimation(OpacityProperty, new DoubleAnimation(.15, 1, TimeSpan.FromMilliseconds(180)));
+            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+            slide.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(feedback.Direction * (feedback.TrackChanged ? 16 : 6), 0,
+                    TimeSpan.FromMilliseconds(feedback.TrackChanged ? 240 : 135)) { EasingFunction = easing, FillBehavior = FillBehavior.Stop });
+            details.BeginAnimation(OpacityProperty, new DoubleAnimation(.64, 1, TimeSpan.FromMilliseconds(185)) { FillBehavior = FillBehavior.Stop });
+            if (feedback.TrackChanged && settings.ShowArtwork)
+            {
+                var coverScale = new ScaleTransform(1, 1);
+                cover.RenderTransform = coverScale; cover.RenderTransformOrigin = new(.5, .5);
+                var unfold = new DoubleAnimation(.82, 1, TimeSpan.FromMilliseconds(340)) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
+                coverScale.BeginAnimation(ScaleTransform.ScaleXProperty, unfold);
+                coverScale.BeginAnimation(ScaleTransform.ScaleYProperty, unfold);
+            }
         }
         Present(settings.TrackSeconds);
-        Respond(feedback.Direction);
+        Respond(feedback.Direction, trackChange: feedback.TrackChanged);
+    }
+
+    public void RefreshMediaDetails(MediaTrack details)
+    {
+        if (closed || lastMedia is not { } feedback || shownTrack is not { } shown
+            || !MediaMetadata.MatchesDetails(shown, details)) return;
+        var updated = MediaMetadata.Merge(shown, details);
+        shownTrack = updated;
+        lastMedia = feedback with { Current = updated };
+        SetMetadataLine(mediaArtist, updated.Artist);
+        SetMetadataLine(mediaAlbum, settings.ShowAlbum ? updated.Album : null);
+        if (!ReferenceEquals(shown.Artwork, updated.Artwork) && mediaCover is { } cover && GetArtwork(updated.Artwork) is { } artwork)
+        {
+            var image = BuildCoverImage(artwork);
+            cover.Child = image;
+            if (Animate && !captureMode)
+                image.BeginAnimation(OpacityProperty, new DoubleAnimation(.22, 1, TimeSpan.FromMilliseconds(240))
+                    { FillBehavior = FillBehavior.Stop });
+        }
+        PublishPreview();
+    }
+
+    private static Image BuildCoverImage(ImageSource artwork) => new()
+    {
+        Source = artwork,
+        Stretch = Stretch.UniformToFill,
+        Clip = new RectangleGeometry(new Rect(0, 0, 52, 52), 9, 9)
+    };
+
+    private static void SetMetadataLine(TextBlock? label, string? value)
+    {
+        if (label is null) return;
+        label.Text = value ?? "";
+        label.Visibility = string.IsNullOrWhiteSpace(value) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public void DisplaySelection(ApplicationSelection selection)
@@ -310,17 +384,12 @@ public sealed class OverlayWindow : Window
         var enter = !IsVisible || closing;
         generation++; closing = false; timer.Stop();
         card.BeginAnimation(OpacityProperty, null); card.Opacity = 1;
-        offset.BeginAnimation(TranslateTransform.YProperty, null); offset.Y = 0;
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null); scale.BeginAnimation(ScaleTransform.ScaleYProperty, null); scale.ScaleX = scale.ScaleY = 1;
         Show(); UpdateLayout(); Position(); Dispatcher.BeginInvoke(Position, DispatcherPriority.Render);
         PublishPreview();
         if (enter && Animate)
         {
             var duration = TimeSpan.FromMilliseconds(180);
             card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration));
-            offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(.97, 1, duration));
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(.97, 1, duration));
         }
         if (!pinnedPreview && seconds is { } delay) { timer.Interval = TimeSpan.FromSeconds(preview ? Math.Max(8, delay) : delay); timer.Start(); }
     }
@@ -336,7 +405,6 @@ public sealed class OverlayWindow : Window
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(130));
         fade.Completed += (_, _) => { if (!closed && closing && token == generation) { Hide(); closing = false; } };
         card.BeginAnimation(OpacityProperty, fade);
-        offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, TimeSpan.FromMilliseconds(130)));
     }
 
     private void Position()
@@ -355,35 +423,15 @@ public sealed class OverlayWindow : Window
         SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(position.X), (int)Math.Round(position.Y), 0, 0, 0x0001 | 0x0004 | 0x0010);
     }
 
-    private void SetBody(FrameworkElement content, bool transition = false, int direction = 1)
+    private void SetBody(FrameworkElement content)
     {
-        var old = body.Children.OfType<FrameworkElement>().LastOrDefault();
-        body.Children.Clear(); var token = ++contentGeneration;
-        if (!transition || !Animate || old is null || captureMode) { body.Children.Add(content); return; }
-        body.Children.Add(old); body.Children.Add(content); old.IsHitTestVisible = false;
-        var slide = new TranslateTransform(); content.RenderTransform = slide;
-        slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(14 * direction, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(130));
-        fade.Completed += (_, _) => { if (contentGeneration == token) body.Children.Remove(old); };
-        old.BeginAnimation(OpacityProperty, fade);
+        body.Children.Clear();
+        body.Children.Add(content);
     }
 
-    private void Respond(int direction, bool muted = false)
+    private void Respond(int direction, bool muted = false, bool trackChange = false)
     {
-        motion.Respond(direction, settings.MotionIntensityPercent / 100d, muted, Animate && !captureMode);
-        if (!Animate || captureMode) return;
-        DoubleAnimationUsingKeyFrames Response(double initial)
-        {
-            var result = new DoubleAnimationUsingKeyFrames();
-            result.KeyFrames.Add(new LinearDoubleKeyFrame(initial, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            result.KeyFrames.Add(new EasingDoubleKeyFrame(1 + settings.MotionIntensityPercent * .00008,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-            result.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350)), new CubicEase { EasingMode = EasingMode.EaseOut }));
-            return result;
-        }
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Response(scale.ScaleX));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Response(scale.ScaleY));
+        motion.Respond(direction, settings.MotionIntensityPercent / 100d, muted, Animate && !captureMode, trackChange);
     }
 
     private void BeginDrag(object sender, MouseButtonEventArgs e)
@@ -445,9 +493,9 @@ public sealed class OverlayWindow : Window
     {
         captureMode = true; AnimationsEnabled = false; pinnedPreview = false;
         render();
-        card.Margin = new(0); card.Width = settings.Width; card.RenderTransform = Transform.Identity; card.LayoutTransform = Transform.Identity; card.Effect = null;
+        card.Margin = new(0); card.Width = settings.Width; card.RenderTransform = Transform.Identity; card.LayoutTransform = Transform.Identity;
         card.Measure(new Size(settings.Width, double.PositiveInfinity)); card.Arrange(new Rect(new Point(), card.DesiredSize)); card.UpdateLayout();
-        if (card.Child is Grid composition) composition.Clip = new RectangleGeometry(new Rect(composition.RenderSize), 15, 15);
+        ClipCard();
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(card.ActualWidth * 2), (int)Math.Ceiling(card.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
         bitmap.Render(card); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!); using var stream = File.Create(path); encoder.Save(stream);
@@ -469,8 +517,15 @@ public sealed class OverlayWindow : Window
     private void PublishPreview()
     {
         if (!pinnedPreview || !IsVisible || ActualWidth < 1 || ActualHeight < 1) return;
+        var image = CaptureCard();
+        PreviewRendered?.Invoke(image);
+    }
+
+    internal BitmapSource CaptureCard()
+    {
         var image = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth), (int)Math.Ceiling(ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        image.Render(this); image.Freeze(); PreviewRendered?.Invoke(image);
+        image.Render(card); image.Freeze();
+        return image;
     }
 
     internal Rect ScreenBounds

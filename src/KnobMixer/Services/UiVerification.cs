@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.Windows.Automation;
 using KnobMixer.Controls;
 using KnobMixer.ViewModels;
 
@@ -61,16 +62,34 @@ public static class UiVerification
                         Shot(window, "wheel"); model.ControlTab = 1; break;
                     case 3: Shot(window, "applications"); model.ControlTab = 2; break;
                     case 4: Shot(window, "shortcuts"); model.Page = 3; break;
-                    case 5: Shot(window, "preferences"); model.ThemeIndex = 1; model.Page = 0; break;
+                    case 5:
+                        var colorPicker = Find<ComboBox>(window).Single(box => box.IsVisible
+                            && AutomationProperties.GetName(box) == "Цвет интерфейса и плашки");
+                        var originalAccent = ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color;
+                        var originalPage = ((SolidColorBrush)Application.Current.Resources["PageBrush"]).Color;
+                        colorPicker.SelectedIndex = (int)OverlayAccent.Teal;
+                        Verify(model.Settings.Overlay.Accent == OverlayAccent.Teal
+                            && ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color != originalAccent
+                            && ((SolidColorBrush)Application.Current.Resources["PageBrush"]).Color != originalPage,
+                            "The color picker recolors the application and overlay together", checks);
+                        model.ResetOverlayCommand.Execute(null);
+                        Verify(model.ThemeColorIndex == (int)OverlayAccent.Teal, "Resetting the overlay preserves the application color", checks);
+                        break;
                     case 6:
-                        Verify(!ThemeService.IsDark, "Light theme applies", checks); Shot(window, "home-light");
+                        Shot(window, "preferences-teal-dark");
+                        model.ThemeIndex = 1;
+                        Verify(!ThemeService.IsDark && model.ThemeColorIndex == (int)OverlayAccent.Teal, "Light mode preserves the selected color", checks);
+                        Shot(window, "preferences-teal-light");
+                        model.Page = 0; Shot(window, "home-light");
                         model.ThemeIndex = 2; Verify(ThemeService.IsDark, "Dark theme applies", checks);
                         model.OpenOverlayCommand.Execute(null); break;
                     case 7:
                         Verify(liveOverlay.IsVisible && liveOverlay.PreviewPinned, "Editor pins the actual overlay on the display", checks);
+                        Verify(model.ThemeColors.Count == 8 && model.ThemeColors.Select(option => option.Swatch.ToString()).Distinct().Count() == 8,
+                            "Appearance offers eight distinct color swatches", checks);
                         Verify(Find<Button>(window).Any(b => b.Command == model.PreviewOverlayCommand && b.IsVisible), "Editor exposes action previews", checks);
                         model.OverlayWidth = 260; model.OverlayScale = 80; model.OverlayVolumeSeconds = .5;
-                        Verify(Math.Abs(liveOverlay.Width - 232) < 1, "Editor updates actual overlay width and scale immediately", checks);
+                        Verify(Math.Abs(liveOverlay.Width - 208) < 1, "Editor updates actual overlay width and scale immediately", checks);
                         Shot(window, "overlay-appearance");
                         model.ThemeIndex = 1; Shot(window, "overlay-light"); model.ThemeIndex = 2;
                         model.OverlayTab = 1;
@@ -139,8 +158,27 @@ public static class UiVerification
                         overlay!.Display(new("music", "Яндекс Музыка", new(true, "Звук выключен", .62, true), AudioFeedbackKind.Muted)); break;
                     case 19:
                         Shot(overlay!, "mute");
-                        overlay!.DisplayMedia(new(MediaCommand.Next, new("Предыдущий трек", "Исполнитель", "Альбом", true),
-                            new("Новый трек с длинным названием", "Исполнитель", "Альбом", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Следующий трек", TrackChanged: true)); break;
+                        var oldTrack = new MediaTrack("Предыдущий трек", "Исполнитель", "Альбом", true);
+                        overlay!.DisplayMedia(new(MediaCommand.SwitchNext, oldTrack, oldTrack, "Переключение трека"));
+                        Verify(!Find<TextBlock>(overlay!).Any(t => t.Text == oldTrack.Title), "A pending track switch does not present stale metadata", checks);
+                        overlay!.DisplayMedia(new(null, null, oldTrack, "Сейчас играет"));
+                        overlay.DisplayMedia(new(MediaCommand.SwitchNext, oldTrack,
+                            new("Новый трек с длинным названием", "Исполнитель", "", true, Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)), "Следующий трек", TrackChanged: true));
+                        Verify(!Find<TextBlock>(overlay!).Any(t => t.Text == oldTrack.Title)
+                            && Find<TextBlock>(overlay!).Any(t => t.Text == "Новый трек с длинным названием"),
+                            "The first frame of switching uses the new title", checks);
+                        Verify(overlay.Content is Border { Effect: null }, "The overlay has no external shadow", checks);
+                        var card = overlay.CaptureCard();
+                        var corner = new byte[4];
+                        card.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, 4, 0);
+                        Verify(corner[3] == 0 && ((Border)overlay.Content).Margin == new Thickness(0),
+                            "The card is clipped to a transparent rounded silhouette without a padded frame", checks);
+                        Verify(Find<TrackSwitchCue>(overlay).Count() == 1, "Switching keeps the direction cue separate from artwork", checks);
+                        overlay.RefreshMediaDetails(new("Новый трек с длинным названием", "Исполнитель", "Альбом", true,
+                            Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214)));
+                        Verify(Find<TrackSwitchCue>(overlay).Count() == 1 && Find<TextBlock>(overlay).Any(t => t.Text == "Альбом"),
+                            "Late album metadata fills the current card without replacing the switch cue", checks);
+                        break;
                     case 20:
                         Verify(Find<TrackProgress>(overlay!).Any(p => p.Progress > 0), "Track overlay includes its available timeline", checks);
                         Shot(overlay!, "track");
