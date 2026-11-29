@@ -120,6 +120,20 @@ public sealed class OverlayWindow : Window
         else Display(new("music", "Яндекс Музыка", new(true, "Громкость", .38, false, ["Яндекс Музыка"])));
     }
 
+    internal void ExportMediaGuides(string directory)
+    {
+        var sample = new MediaTrack("Пример трека", "", "", true,
+            Position: TimeSpan.FromSeconds(72), Duration: TimeSpan.FromSeconds(214));
+        ExportGuide(Path.Combine(directory, "seek.png"), () => DisplayMedia(new(MediaCommand.NavigateForward, sample,
+            sample with { Position = sample.Position + TimeSpan.FromSeconds(MediaNavigation.SecondsPerDetent) }, "Перемотка вперёд")));
+        ExportGuide(Path.Combine(directory, "switch.png"), () => DisplayMedia(new(MediaCommand.SwitchNext, sample,
+            sample with { Title = "Новый трек", Position = TimeSpan.Zero }, "Следующий трек", TrackChanged: true)));
+        ExportGuide(Path.Combine(directory, "pause.png"), () => DisplayMedia(new(MediaCommand.ToggleSelectedPlayback, sample,
+            sample with { Playing = false }, "Пауза")));
+        ExportGuide(Path.Combine(directory, "photos.png"), () => DisplayMedia(new(MediaCommand.SwitchNext, null, null,
+            "Листание вперёд", ApplicationName: "Фотографии Windows")));
+    }
+
     public void EndPreview() => preview = false;
 
     public void SetPreviewPinned(bool value)
@@ -425,10 +439,12 @@ public sealed class OverlayWindow : Window
         PlacementChanged?.Invoke(offsets.X, offsets.Y);
     }
 
-    public void ExportGuide(string kind, string path)
+    public void ExportGuide(string kind, string path) => ExportGuide(path, () => Preview(kind, MediaProvider?.Invoke()));
+
+    private void ExportGuide(string path, Action render)
     {
         captureMode = true; AnimationsEnabled = false; pinnedPreview = false;
-        Preview(kind, MediaProvider?.Invoke());
+        render();
         card.Margin = new(0); card.Width = settings.Width; card.RenderTransform = Transform.Identity; card.LayoutTransform = Transform.Identity; card.Effect = null;
         card.Measure(new Size(settings.Width, double.PositiveInfinity)); card.Arrange(new Rect(new Point(), card.DesiredSize)); card.UpdateLayout();
         if (card.Child is Grid composition) composition.Clip = new RectangleGeometry(new Rect(composition.RenderSize), 15, 15);

@@ -24,6 +24,8 @@ public static class DesignAssets
         overlay.ApplySettings(new() { ShowAlbum = false, ShowPreviousTrack = false, ShowTimeline = false, Theme = OverlayTheme.Dark });
         overlay.ExportGuide("volume", Path.Combine(directory, "volume.png"));
         overlay.ExportGuide("selection", Path.Combine(directory, "selection.png"));
+        overlay.ApplySettings(new() { ShowAlbum = false, ShowPreviousTrack = false, ShowTimeline = true, Theme = OverlayTheme.Dark });
+        overlay.ExportMediaGuides(directory);
         overlay.Close();
         List<(int Size, byte[] Bytes)> images = [];
         foreach (var size in new[] { 16, 24, 32, 48, 64, 128, 256 })

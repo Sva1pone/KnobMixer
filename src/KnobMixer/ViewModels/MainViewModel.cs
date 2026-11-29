@@ -86,10 +86,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 Change(settings with { PressAction = (KnobPressAction)value });
         }
     }
-    public string KnobPressLabel => settings.PressAction == KnobPressAction.TogglePlayback ? "Нажатие —\nпауза" : "Нажатие —\nmute";
-    public string CycleModifierLabel => settings.CycleModifier == ShortcutModifiers.Control ? "Ctrl" : settings.CycleModifier == ShortcutModifiers.Alt ? "Alt" : "Shift";
-    public string CycleBindingLabel => CycleModifierLabel + " + поворот";
-    public string CycleInstruction => "Зажмите " + CycleModifierLabel + " и поверните крутилку, чтобы указать, чем управлять.";
+    public string KnobPressLabel => settings.PressAction == KnobPressAction.TogglePlayback
+        ? "Нажатие — пауза или продолжение" : "Нажатие — выключить или вернуть звук";
+    public string SeekBindingLabel => $"{ModifierLabel(settings.MediaNavigationModifier)} + поворот";
+    public string SwitchBindingLabel => $"{ModifierLabel(settings.MediaSwitchingModifier)} + поворот";
+    public string PauseBindingLabel => $"{ModifierLabel(settings.MediaSwitchingModifier)} + нажатие";
+    public string CycleInstruction => $"Зажмите {ModifierLabel(settings.CycleModifier)} и поверните крутилку, чтобы указать, чем управлять.";
     public string Search { get => search; set { if (Set(ref search, value)) { ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications)); } } }
     public bool OnlySelected { get => onlySelected; set { if (Set(ref onlySelected, value)) { ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications)); } } }
     public bool NoVisibleApplications => ApplicationsView.IsEmpty;
@@ -206,6 +208,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
     private static int ModifierIndex(ShortcutModifiers modifier) => modifier == ShortcutModifiers.Control ? 0 : modifier == ShortcutModifiers.Alt ? 1 : 2;
+    private static string ModifierLabel(ShortcutModifiers modifier) => modifier == ShortcutModifiers.Control ? "Ctrl" : modifier == ShortcutModifiers.Alt ? "Alt" : "Shift";
     private static ShortcutModifiers ModifierAt(int index) => index == 0 ? ShortcutModifiers.Control : index == 1 ? ShortcutModifiers.Alt : ShortcutModifiers.Shift;
     public bool StartWithWindows
     {
@@ -290,6 +293,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand ResetOverlayCommand { get; }
     public RelayCommand OpenControlCommand { get; }
     public RelayCommand OpenOverlayCommand { get; }
+    public RelayCommand OpenPreferencesCommand { get; }
     public event Action<Feedback>? FeedbackReceived;
     public event Action<MediaFeedback>? MediaFeedbackReceived;
     public event Action<ApplicationSelection>? SelectionFeedbackReceived;
@@ -361,6 +365,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ResetOverlayCommand = new(_ => UpdateOverlay(_ => new()));
         OpenControlCommand = new(_ => { ControlTab = 0; Page = 1; if (!this.settings.SetupCompleted) SetupRequested?.Invoke(); });
         OpenOverlayCommand = new(_ => Page = 2);
+        OpenPreferencesCommand = new(_ => Page = 3);
         UpdateKnownApplications(this.settings.KnownApplications);
         RefreshSelection();
         if (store.LoadWarning is not null) Status = store.LoadWarning;
@@ -377,9 +382,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         foreach (var property in new[] { nameof(Enabled), nameof(ShowOverlay), nameof(AnimateOverlay), nameof(YandexMediaKeys),
             nameof(MediaNavigationEnabled), nameof(MediaNavigationModifierIndex), nameof(MediaNavigationTargetKey),
             nameof(MediaSwitchingEnabled), nameof(MediaSwitchingModifierIndex),
+            nameof(SeekBindingLabel), nameof(SwitchBindingLabel), nameof(PauseBindingLabel),
             nameof(CheckForUpdatesAutomatically),
             nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication),
-            nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(KnobPressActionIndex), nameof(KnobPressLabel), nameof(CycleBindingLabel), nameof(CycleModifierLabel), nameof(CycleInstruction) }) Raise(property);
+            nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(KnobPressActionIndex), nameof(KnobPressLabel), nameof(CycleInstruction) }) Raise(property);
         UpdateSummary();
     }
 

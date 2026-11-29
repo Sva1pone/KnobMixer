@@ -29,7 +29,10 @@ public static class UiVerification
                     case 0:
                         Verify(window.IsLoaded && model.Page == 0, "Welcome is the default page", checks);
                         Verify(!Find<Slider>(window).Any(s => s.IsVisible), "Welcome does not expose configuration sliders", checks);
-                        Verify(Find<Image>(window).Count(i => i.IsVisible && i.Source is not null) >= 2, "Welcome includes real overlay screenshots", checks);
+                        Verify(Find<Image>(window).Count(i => i.IsVisible && i.Source is not null) >= 6, "Welcome includes audio and media overlay screenshots", checks);
+                        Verify(Find<TextBlock>(window).Any(t => t.IsVisible && t.Text == model.PauseBindingLabel)
+                            && Find<TextBlock>(window).Any(t => t.IsVisible && t.Text == model.SeekBindingLabel),
+                            "Welcome displays the configured media shortcuts", checks);
                         model.Search = "__no_matching_application__";
                         Verify(model.NoVisibleApplications, "Application search filters rows", checks); model.Search = "";
                         model.StepPercent = 5; model.PolicyIndex = 0;
