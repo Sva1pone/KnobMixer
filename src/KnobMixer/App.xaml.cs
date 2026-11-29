@@ -22,6 +22,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.FirstOrDefault() == "--apply-portable-update")
+        {
+            Shutdown(ApplyPortableUpdate(e.Args) ? 0 : 1);
+            return;
+        }
         var backgroundStart = e.Args.Contains("--background") || PackageStartup.IsStartupActivation();
         if (e.Args.FirstOrDefault() == "--capture-motion" && e.Args.Length > 1)
         {
@@ -98,6 +103,7 @@ public partial class App : Application
         model.MediaFeedbackReceived += feedback => { if (OverlayEventPolicy.ShouldDisplayMedia(model.ShowOverlay, model.Settings.Overlay, feedback)) { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplayMedia(feedback); } };
         model.SelectionFeedbackReceived += selection => { overlay.EndPreview(); overlay.AnimationsEnabled = model.AnimateOverlay; overlay.DisplaySelection(selection); };
         CreateTray();
+        if (!review && !smoke && !PackageStartup.HasIdentity) StartUpdates();
         var activationThread = new Thread(() =>
         {
             while (!exiting)
@@ -164,6 +170,7 @@ public partial class App : Application
     {
         if (exiting) return;
         exiting = true;
+        StopUpdates();
         model?.Dispose(); activation?.Set();
         if (window is not null) { window.AllowClose = true; window.Close(); }
         overlay?.Close(); tray?.Dispose(); Shutdown();
@@ -172,6 +179,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         exiting = true;
+        StopUpdates();
         model?.Dispose(); tray?.Dispose(); activation?.Set();
         mutex?.Dispose();
         base.OnExit(e);

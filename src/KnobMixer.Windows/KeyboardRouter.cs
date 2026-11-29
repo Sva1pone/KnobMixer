@@ -4,9 +4,10 @@ using KnobMixer.Core;
 namespace KnobMixer.Windows;
 
 public enum ControlInputKind { VolumeUp, VolumeDown, ToggleMute, GroupMute, ApplicationMute, DuckStart, DuckEnd, Learned, Captured,
-    NextTrack, PreviousTrack, TogglePlayback, PausePlayback, CycleForward, CycleBackward, CommitApplication }
+    NextTrack, PreviousTrack, TogglePlayback, PausePlayback, CycleForward, CycleBackward, CommitApplication,
+    NavigateMedia, SwitchMedia, ToggleSelectedPlayback }
 public sealed record ControlInput(ControlInputKind Kind, int VirtualKey = 0, string? GroupId = null,
-    ApplicationShortcut? Application = null, Shortcut? Shortcut = null, string? Token = null);
+    ApplicationShortcut? Application = null, Shortcut? Shortcut = null, string? Token = null, int Direction = 0);
 
 public sealed class KeyboardRouter : IDisposable
 {
@@ -109,6 +110,29 @@ public sealed class KeyboardRouter : IDisposable
                     held[key] = actions.Where(a => a.Kind == ControlInputKind.DuckStart).ToList();
                     foreach (var action in actions) Emit(action);
                 }
+                return new(1);
+            }
+            if (settings.MediaSwitchingEnabled)
+            {
+                var direction = MediaNavigation.RotationDirection(shortcut, settings.Knob, settings.MediaSwitchingModifier);
+                if (direction != 0)
+                {
+                    swallowed.Add(key);
+                    Emit(new(ControlInputKind.SwitchMedia, key, Direction: direction));
+                    return new(1);
+                }
+                if (MediaNavigation.Matches(shortcut, settings.Knob.Mute, settings.MediaSwitchingModifier))
+                {
+                    if (swallowed.Add(key)) Emit(new(ControlInputKind.ToggleSelectedPlayback, key));
+                    return new(1);
+                }
+            }
+            var navigationDirection = settings.MediaNavigationEnabled
+                ? MediaNavigation.RotationDirection(shortcut, settings.Knob, settings.MediaNavigationModifier) : 0;
+            if (navigationDirection != 0)
+            {
+                swallowed.Add(key);
+                Emit(new(ControlInputKind.NavigateMedia, key, Direction: navigationDirection));
                 return new(1);
             }
             if (settings.ApplicationCycling && (ApplicationCycler.Matches(shortcut, settings.Knob.Increase, settings.CycleModifier)

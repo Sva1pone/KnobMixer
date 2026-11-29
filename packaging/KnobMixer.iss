@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.3.3"
+  #define AppVersion "0.3.5"
 #endif
 
 [Setup]
@@ -45,6 +45,7 @@ Name: "{autodesktop}\KnobMixer"; Filename: "{app}\KnobMixer.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\KnobMixer.exe"; Description: "Открыть KnobMixer"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KnobMixer.exe"; Parameters: "--background"; Flags: nowait skipifnotsilent; Check: StartedFromApp
 
 [UninstallRun]
 Filename: "{app}\KnobMixer.exe"; Parameters: "--shutdown"; Flags: runhidden; RunOnceId: "StopKnobMixer"
@@ -55,3 +56,14 @@ Type: files; Name: "{localappdata}\KnobMixer\settings.json"
 Type: files; Name: "{localappdata}\KnobMixer\settings.json.tmp"
 Type: files; Name: "{localappdata}\KnobMixer\errors.log"
 Type: dirifempty; Name: "{localappdata}\KnobMixer"
+
+[Code]
+function StartedFromApp: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/FROMAPPUPDATE') = 0 then Exit;
+  Result := False;
+end;

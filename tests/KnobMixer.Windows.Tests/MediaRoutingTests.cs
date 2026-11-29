@@ -6,6 +6,14 @@ namespace KnobMixer.Windows.Tests;
 
 public sealed class MediaRoutingTests
 {
+    [Theory]
+    [InlineData("ЯНДЕКС МУЗЫКА.EXE", "ru.yandex.desktop.music", true)]
+    [InlineData("MSEDGE.EXE", "MSEdge", true)]
+    [InlineData("CHROME.EXE", "MSEdge", false)]
+    [InlineData("Player.exe", @"C:\Program Files\Player\player.exe", true)]
+    [InlineData("Player.exe", "OtherPlayer.exe", false)]
+    public void MatchesOnlyTheSelectedPlayer(string application, string source, bool expected)
+        => Assert.Equal(expected, YandexMediaController.MatchesSource(application, source));
     private sealed class Recorder : IMediaController
     {
         public List<MediaCommand> Commands { get; } = [];

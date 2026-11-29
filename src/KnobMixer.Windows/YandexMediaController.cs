@@ -8,9 +8,9 @@ namespace KnobMixer.Windows;
 public sealed record MediaSessionInfo(string SourceId, string Title, string Artist, bool Playing, bool YandexMusic,
     string Album = "", double PositionSeconds = 0, double DurationSeconds = 0);
 
-public sealed class YandexMediaController : IMediaController, IDisposable
+public sealed partial class YandexMediaController : IMediaController, IDisposable
 {
-    private sealed record Work(MediaCommand? Command);
+    private sealed record Work(MediaCommand? Command, MediaNavigationTarget? Target = null, long QueuedAt = 0);
     private readonly Channel<Work> queue = Channel.CreateUnbounded<Work>(new() { SingleReader = true });
     private readonly CancellationTokenSource cancellation = new();
     private readonly Timer poll;
@@ -34,6 +34,8 @@ public sealed class YandexMediaController : IMediaController, IDisposable
     }
 
     public void Request(MediaCommand command) => queue.Writer.TryWrite(new(command));
+    public void Request(MediaCommand command, MediaNavigationTarget? target)
+        => queue.Writer.TryWrite(new(command, target, System.Diagnostics.Stopwatch.GetTimestamp()));
     private void Probe()
     {
         if (Interlocked.CompareExchange(ref probePending, 1, 0) == 0) queue.Writer.TryWrite(new(null));
@@ -45,6 +47,12 @@ public sealed class YandexMediaController : IMediaController, IDisposable
         {
             await foreach (var work in queue.Reader.ReadAllAsync(cancellation.Token))
             {
+                if (work.QueuedAt != 0)
+                {
+                    if (System.Diagnostics.Stopwatch.GetElapsedTime(work.QueuedAt) < TimeSpan.FromSeconds(2))
+                        await NavigateAsync(work);
+                    continue;
+                }
                 if (work.Command is null) Interlocked.Exchange(ref probePending, 0);
                 try
                 {
@@ -100,9 +108,7 @@ public sealed class YandexMediaController : IMediaController, IDisposable
         {
             var timeline = selected.GetTimelineProperties();
             var duration = timeline.EndTime - timeline.StartTime;
-            var position = timeline.Position - timeline.StartTime;
-            var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
-            if (playing && duration > TimeSpan.Zero && elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromMinutes(5)) position += elapsed;
+            var position = CurrentPosition(timeline, playing) - timeline.StartTime;
             return (TimeSpan.FromSeconds(Math.Clamp(position.TotalSeconds, 0, Math.Max(0, duration.TotalSeconds))), duration);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)

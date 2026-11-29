@@ -141,11 +141,72 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int OverlayMotionIntensity { get => settings.Overlay.MotionIntensityPercent; set => UpdateOverlay(o => o with { MotionIntensityPercent = value }); }
     public bool YandexMediaKeys { get => settings.YandexMediaKeys; set { if (value != YandexMediaKeys) Change(settings with { YandexMediaKeys = value }); } }
     public bool ApplicationCycling { get => settings.ApplicationCycling; set { if (value != ApplicationCycling) Change(settings with { ApplicationCycling = value }); } }
+    public ObservableCollection<KnownApplication> MediaNavigationTargets { get; } =
+        [new("", "Текущее приложение"), new(MediaNavigationTarget.WindowsPhotosKey, "Фотографии Windows")];
+    public bool MediaNavigationEnabled
+    {
+        get => settings.MediaNavigationEnabled;
+        set { if (value != MediaNavigationEnabled) Change(settings with { MediaNavigationEnabled = value }); }
+    }
+    public bool MediaSwitchingEnabled
+    {
+        get => settings.MediaSwitchingEnabled;
+        set { if (value != MediaSwitchingEnabled) Change(settings with { MediaSwitchingEnabled = value }); }
+    }
+    public string MediaNavigationTargetKey
+    {
+        get => settings.MediaNavigationTargetKey;
+        set { if (value is not null && value != MediaNavigationTargetKey) Change(settings with { MediaNavigationTargetKey = value }); }
+    }
+    public int MediaNavigationModifierIndex
+    {
+        get => ModifierIndex(settings.MediaNavigationModifier);
+        set
+        {
+            if (value is < 0 or > 2 || value == MediaNavigationModifierIndex) return;
+            var modifier = ModifierAt(value);
+            Change(settings with
+            {
+                MediaNavigationModifier = modifier,
+                CycleModifier = ApplicationCycling && modifier == settings.CycleModifier ? settings.MediaNavigationModifier : settings.CycleModifier,
+                MediaSwitchingModifier = MediaSwitchingEnabled && modifier == settings.MediaSwitchingModifier
+                    ? settings.MediaNavigationModifier : settings.MediaSwitchingModifier
+            });
+        }
+    }
+    public int MediaSwitchingModifierIndex
+    {
+        get => ModifierIndex(settings.MediaSwitchingModifier);
+        set
+        {
+            if (value is < 0 or > 2 || value == MediaSwitchingModifierIndex) return;
+            var modifier = ModifierAt(value);
+            Change(settings with
+            {
+                MediaSwitchingModifier = modifier,
+                CycleModifier = ApplicationCycling && modifier == settings.CycleModifier ? settings.MediaSwitchingModifier : settings.CycleModifier,
+                MediaNavigationModifier = MediaNavigationEnabled && modifier == settings.MediaNavigationModifier
+                    ? settings.MediaSwitchingModifier : settings.MediaNavigationModifier
+            });
+        }
+    }
     public int CycleModifierIndex
     {
-        get => settings.CycleModifier == ShortcutModifiers.Control ? 0 : settings.CycleModifier == ShortcutModifiers.Alt ? 1 : 2;
-        set { if (value is >= 0 and <= 2) Change(settings with { CycleModifier = value == 0 ? ShortcutModifiers.Control : value == 1 ? ShortcutModifiers.Alt : ShortcutModifiers.Shift }); }
+        get => ModifierIndex(settings.CycleModifier);
+        set
+        {
+            if (value is < 0 or > 2 || value == CycleModifierIndex) return;
+            var modifier = ModifierAt(value);
+            Change(settings with
+            {
+                CycleModifier = modifier,
+                MediaNavigationModifier = MediaNavigationEnabled && modifier == settings.MediaNavigationModifier ? settings.CycleModifier : settings.MediaNavigationModifier,
+                MediaSwitchingModifier = MediaSwitchingEnabled && modifier == settings.MediaSwitchingModifier ? settings.CycleModifier : settings.MediaSwitchingModifier
+            });
+        }
     }
+    private static int ModifierIndex(ShortcutModifiers modifier) => modifier == ShortcutModifiers.Control ? 0 : modifier == ShortcutModifiers.Alt ? 1 : 2;
+    private static ShortcutModifiers ModifierAt(int index) => index == 0 ? ShortcutModifiers.Control : index == 1 ? ShortcutModifiers.Alt : ShortcutModifiers.Shift;
     public bool StartWithWindows
     {
         get => settings.StartWithWindows;
@@ -167,6 +228,32 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             { Status = "Не удалось изменить автозапуск. Проверьте разрешения Windows."; Raise(); }
         }
     }
+    public bool CheckForUpdatesAutomatically
+    {
+        get => settings.CheckForUpdatesAutomatically;
+        set { if (value != CheckForUpdatesAutomatically) Change(settings with { CheckForUpdatesAutomatically = value }); }
+    }
+    private bool updatesAvailable;
+    public bool UpdatesAvailable { get => updatesAvailable; set => Set(ref updatesAvailable, value); }
+    private string updateStatus = "";
+    public string UpdateStatus { get => updateStatus; set => Set(ref updateStatus, value); }
+    private GitHubUpdate? availableUpdate;
+    public GitHubUpdate? AvailableUpdate
+    {
+        get => availableUpdate;
+        set { if (Set(ref availableUpdate, value)) Raise(nameof(UpdateReady)); }
+    }
+    public bool UpdateReady => AvailableUpdate is not null;
+    private bool updateBusy;
+    public bool UpdateBusy
+    {
+        get => updateBusy;
+        set { if (Set(ref updateBusy, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+    public RelayCommand CheckUpdatesCommand { get; }
+    public RelayCommand InstallUpdateCommand { get; }
+    public event Action? CheckUpdatesRequested;
+    public event Action? InstallUpdateRequested;
     public int ThemeIndex
     {
         get => (int)settings.Theme;
@@ -264,6 +351,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
         });
         SetupCommand = new(_ => SetupRequested?.Invoke());
+        CheckUpdatesCommand = new(_ => CheckUpdatesRequested?.Invoke(), _ => !UpdateBusy);
+        InstallUpdateCommand = new(_ => InstallUpdateRequested?.Invoke(), _ => !UpdateBusy && UpdateReady);
 
         OpenSettingsFolderCommand = new(_ => { Directory.CreateDirectory(store.DirectoryPath); Open(store.DirectoryPath); });
         OpenRepositoryCommand = new(_ => Open("https://github.com/Sva1pone/KnobMixer"));
@@ -286,6 +375,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Controller.UpdateSettings(settings);
         saveTimer.Stop(); saveTimer.Start();
         foreach (var property in new[] { nameof(Enabled), nameof(ShowOverlay), nameof(AnimateOverlay), nameof(YandexMediaKeys),
+            nameof(MediaNavigationEnabled), nameof(MediaNavigationModifierIndex), nameof(MediaNavigationTargetKey),
+            nameof(MediaSwitchingEnabled), nameof(MediaSwitchingModifierIndex),
+            nameof(CheckForUpdatesAutomatically),
             nameof(ApplicationCycling), nameof(CycleModifierIndex), nameof(StartWithWindows), nameof(ThemeIndex), nameof(ApplicationShortcuts), nameof(CurrentTargetName), nameof(SingleApplication),
             nameof(KnobIncreaseLabel), nameof(KnobDecreaseLabel), nameof(KnobMuteLabel), nameof(KnobPressActionIndex), nameof(KnobPressLabel), nameof(CycleBindingLabel), nameof(CycleModifierLabel), nameof(CycleInstruction) }) Raise(property);
         UpdateSummary();
@@ -357,6 +449,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 ApplicationsView.Refresh(); Raise(nameof(NoVisibleApplications));
             };
             Applications.Add(item);
+            if (!new MediaNavigationTarget(app.Key, app.Name).IsWindowsPhotos) MediaNavigationTargets.Add(app);
         }
         RefreshSelection();
         Raise(nameof(NoVisibleApplications));
@@ -381,6 +474,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void HandleInput(ControlInput input)
     {
+        var mediaCommand = input.Kind switch
+        {
+            ControlInputKind.NavigateMedia => input.Direction > 0 ? MediaCommand.NavigateForward : MediaCommand.NavigateBackward,
+            ControlInputKind.SwitchMedia => input.Direction > 0 ? MediaCommand.SwitchNext : MediaCommand.SwitchPrevious,
+            ControlInputKind.ToggleSelectedPlayback => MediaCommand.ToggleSelectedPlayback,
+            _ => (MediaCommand?)null
+        };
+        if (mediaCommand is { } command)
+        {
+            Media?.Request(command, settings.GetMediaNavigationTarget());
+            LastInput = input.Direction == 0 ? "Медиа: пауза / продолжение" : input.Direction > 0 ? "Медиа: вперёд" : "Медиа: назад";
+            return;
+        }
         if (coordinator.Dispatch(input))
         {
             LastInput = input.Kind switch

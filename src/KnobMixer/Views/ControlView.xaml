@@ -43,6 +43,35 @@
                             </Border>
                         </UniformGrid>
                         <Border Style="{StaticResource Surface}" Padding="16" Margin="0,16,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Приложение для медиа" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <ComboBox ItemsSource="{Binding MediaNavigationTargets}" DisplayMemberPath="Name" SelectedValuePath="Key"
+                                          SelectedValue="{Binding MediaNavigationTargetKey}" AutomationProperties.Name="Приложение для медиа" />
+                                <CheckBox Content="Перемотка и листание" Style="{StaticResource ToggleSwitch}" Margin="0,16,0,0"
+                                          IsChecked="{Binding MediaNavigationEnabled}" FontWeight="SemiBold" />
+                                <StackPanel IsEnabled="{Binding MediaNavigationEnabled}" Margin="0,12,0,0">
+                                    <ComboBox SelectedIndex="{Binding MediaNavigationModifierIndex}" AutomationProperties.Name="Сочетание для перемотки">
+                                        <ComboBoxItem Content="Ctrl + крутилка" />
+                                        <ComboBoxItem Content="Alt + крутилка" />
+                                        <ComboBoxItem Content="Shift + крутилка" />
+                                    </ComboBox>
+                                    <TextBlock Text="Вправо — вперёд, влево — назад. Один шаг перемотки — 5 секунд." TextWrapping="Wrap"
+                                               Style="{StaticResource SecondaryText}" Margin="0,9,0,0" />
+                                </StackPanel>
+                                <CheckBox Content="Переключение медиа и пауза" Style="{StaticResource ToggleSwitch}" Margin="0,16,0,0"
+                                          IsChecked="{Binding MediaSwitchingEnabled}" FontWeight="SemiBold" />
+                                <StackPanel IsEnabled="{Binding MediaSwitchingEnabled}" Margin="0,12,0,0">
+                                    <ComboBox SelectedIndex="{Binding MediaSwitchingModifierIndex}" AutomationProperties.Name="Сочетание для переключения медиа и паузы">
+                                        <ComboBoxItem Content="Ctrl + крутилка" />
+                                        <ComboBoxItem Content="Alt + крутилка" />
+                                        <ComboBoxItem Content="Shift + крутилка" />
+                                    </ComboBox>
+                                    <TextBlock Text="Поверните для смены трека, видео или фото. Нажмите с той же клавишей для паузы или продолжения."
+                                               TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,9,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Surface}" Padding="16" Margin="0,16,0,0">
                             <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding YandexMediaKeys}">
                                 <StackPanel Orientation="Horizontal"><controls:NavigationIcon Kind="music" Width="21" Height="21" Margin="0,0,8,0" Foreground="{DynamicResource AccentBrush}" /><TextBlock Text="Медиаклавиши для Яндекс Музыки" TextWrapping="Wrap" /></StackPanel>
                             </CheckBox>

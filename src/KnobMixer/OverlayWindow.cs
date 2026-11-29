@@ -187,14 +187,17 @@ public sealed class OverlayWindow : Window
         var grid = new Grid(); grid.ColumnDefinitions.Add(new() { Width = new(settings.ShowArtwork ? 52 : 0) }); grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var artwork = GetArtwork(feedback.Current?.Artwork);
         var cover = new Border { Width = 52, Height = 52, CornerRadius = new(9), Background = new SolidColorBrush(Color.FromRgb(85, 76, 97)), ClipToBounds = true, VerticalAlignment = VerticalAlignment.Top };
-        cover.Child = artwork is null ? new TextBlock { Text = "♪", FontSize = 26, Foreground = Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        var symbol = feedback.IsTargeted ? feedback.Command == MediaCommand.ToggleSelectedPlayback
+            ? feedback.Message == "Пауза" ? "Ⅱ" : "▶" : feedback.Direction > 0 ? "→" : "←" : "♪";
+        cover.Child = artwork is null ? new TextBlock { Text = symbol, FontSize = 26, Foreground = Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             : new Image { Source = artwork, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 52, 52), 9, 9) };
         if (settings.ShowArtwork) grid.Children.Add(cover);
         var details = new StackPanel { Margin = new(settings.ShowArtwork ? 11 : 0, 0, 0, 0) }; Grid.SetColumn(details, 1); grid.Children.Add(details);
         details.Children.Add(Label(feedback.Message, 10, Accent, FontWeights.SemiBold));
         var song = feedback.Current;
         shownTrack = song;
-        var title = TrackTitle(song?.HasTitle == true ? song.Title : feedback.Success ? "Получаем название трека…" : "Яндекс Музыка");
+        var title = TrackTitle(song?.HasTitle == true ? song.Title : feedback.IsTargeted ? feedback.ApplicationName ?? "Управление медиа"
+            : feedback.Success ? "Получаем название трека…" : "Яндекс Музыка");
         title.ToolTip = song?.Title; details.Children.Add(title);
         if (!string.IsNullOrWhiteSpace(song?.Artist)) details.Children.Add(Label(song.Artist, 11, Secondary, margin: new(0, 3, 0, 0)));
         if (settings.ShowAlbum && !string.IsNullOrWhiteSpace(song?.Album)) details.Children.Add(Label(song.Album, 10, Secondary, margin: new(0, 3, 0, 0)));
@@ -204,22 +207,26 @@ public sealed class OverlayWindow : Window
         {
             timelineProgress = new() { Height = 6, Margin = new(0, 9, 0, 5), AccentColor = palette.Accent };
             timelineText = Label("", 10, Secondary); panel.Children.Add(timelineProgress); panel.Children.Add(timelineText); RefreshTimeline();
+            if (feedback.IsNavigation && Animate && feedback.Previous is { } before)
+                timelineProgress.BeginAnimation(TrackProgress.ProgressProperty,
+                    new DoubleAnimation(Math.Clamp(before.Position.TotalSeconds / song.Duration.TotalSeconds, 0, 1),
+                        timelineProgress.Progress, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
         }
         if (settings.ShowPreviousTrack && feedback.TrackChanged && feedback.Previous is { HasTitle: true } previous)
         {
             var from = Label("Было: " + previous.Title + " · " + previous.Artist, 10, Secondary, margin: new(0, 8, 0, 0));
             from.ToolTip = previous.Title + " — " + previous.Artist; panel.Children.Add(from);
         }
-        else if (!feedback.Success) details.Children.Add(Label("Другие приложения не затронуты", 11, Secondary, margin: new(0, 9, 0, 0)));
-        SetBody(panel, feedback.TrackChanged, feedback.Command == MediaCommand.Previous ? -1 : 1);
+        else if (!feedback.Success && !feedback.IsTargeted) details.Children.Add(Label("Другие приложения не затронуты", 11, Secondary, margin: new(0, 9, 0, 0)));
+        SetBody(panel, feedback.TrackChanged, feedback.Direction);
         if (Animate)
         {
             var slide = new TranslateTransform(); details.RenderTransform = slide;
-            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(feedback.Command == MediaCommand.Previous ? -10 : 10, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(feedback.Direction * 10, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             details.BeginAnimation(OpacityProperty, new DoubleAnimation(.15, 1, TimeSpan.FromMilliseconds(180)));
         }
         Present(settings.TrackSeconds);
-        Respond(feedback.Command == MediaCommand.Previous ? -1 : 1);
+        Respond(feedback.Direction);
     }
 
     public void DisplaySelection(ApplicationSelection selection)
@@ -437,7 +444,7 @@ public sealed class OverlayWindow : Window
         if (pinnedPreview && preview && previewKind != "selection" && live is { HasTitle: true } && previewTrackIdentity != live.Identity)
         { Preview(previewKind, live); return; }
         if (timelineText is null || timelineProgress is null || shownTrack is null) return;
-        var track = live?.Identity == shownTrack.Identity ? live : shownTrack;
+        var track = lastMedia?.IsNavigation != true && live?.Identity == shownTrack.Identity ? live : shownTrack;
         if (track.Duration <= TimeSpan.Zero) return;
         timelineProgress.Progress = Math.Clamp(track.Position.TotalSeconds / track.Duration.TotalSeconds, 0, 1);
         timelineText.Text = FormatTime(track.Position) + " / " + FormatTime(track.Duration) + (track.Playing ? "" : " · Пауза");

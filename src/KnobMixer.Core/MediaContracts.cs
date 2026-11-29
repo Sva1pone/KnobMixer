@@ -1,6 +1,10 @@
 namespace KnobMixer.Core;
 
-public enum MediaCommand { Next, Previous, TogglePlayback, Pause }
+public enum MediaCommand
+{
+    Next, Previous, TogglePlayback, Pause, NavigateForward, NavigateBackward,
+    SwitchNext, SwitchPrevious, ToggleSelectedPlayback
+}
 public enum MediaFeedbackOrigin { Manual, Automatic }
 public sealed record MediaTrack(string Title, string Artist, string Album, bool Playing, byte[]? Artwork = null,
     TimeSpan Position = default, TimeSpan Duration = default, bool MetadataPending = false)
@@ -26,7 +30,13 @@ public static class MediaMetadata
     }
 }
 public sealed record MediaFeedback(MediaCommand? Command, MediaTrack? Previous, MediaTrack? Current, string Message,
-    bool Success = true, bool TrackChanged = false, MediaFeedbackOrigin Origin = MediaFeedbackOrigin.Manual);
+    bool Success = true, bool TrackChanged = false, MediaFeedbackOrigin Origin = MediaFeedbackOrigin.Manual,
+    string? ApplicationName = null)
+{
+    public bool IsNavigation => Command is MediaCommand.NavigateForward or MediaCommand.NavigateBackward;
+    public bool IsTargeted => IsNavigation || Command is MediaCommand.SwitchNext or MediaCommand.SwitchPrevious or MediaCommand.ToggleSelectedPlayback;
+    public int Direction => Command is MediaCommand.Previous or MediaCommand.NavigateBackward or MediaCommand.SwitchPrevious ? -1 : 1;
+}
 
 public static class OverlayEventPolicy
 {

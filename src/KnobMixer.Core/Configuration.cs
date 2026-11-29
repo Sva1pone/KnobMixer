@@ -64,10 +64,16 @@ public sealed record MixerSettings
     public KnobPressAction PressAction { get; init; }
     public bool ApplicationCycling { get; init; } = true;
     public ShortcutModifiers CycleModifier { get; init; } = ShortcutModifiers.Control;
+    public bool MediaNavigationEnabled { get; init; } = true;
+    public ShortcutModifiers MediaNavigationModifier { get; init; } = ShortcutModifiers.Alt;
+    public bool MediaSwitchingEnabled { get; init; } = true;
+    public ShortcutModifiers MediaSwitchingModifier { get; init; } = ShortcutModifiers.Shift;
+    public string MediaNavigationTargetKey { get; init; } = "";
     public VolumeTargetMode TargetMode { get; init; }
     public string? FocusedApplicationKey { get; init; }
     public string? FocusedApplicationName { get; init; }
     public bool StartWithWindows { get; init; } = true;
+    public bool CheckForUpdatesAutomatically { get; init; } = true;
     public AppTheme Theme { get; init; } = AppTheme.System;
     public KnobBinding Knob { get; init; } = new();
     public string ActiveGroupId { get; init; } = "music";
@@ -79,6 +85,17 @@ public sealed record MixerSettings
     public VolumeGroup ActiveVolumeTarget => TargetMode == VolumeTargetMode.Application && !string.IsNullOrEmpty(FocusedApplicationKey)
         ? ActiveGroup with { Id = "focus:" + FocusedApplicationKey, Name = FocusedApplicationName ?? FocusedApplicationKey,
             Applications = [FocusedApplicationKey], ExcludeSelected = false } : ActiveGroup;
+
+    public MediaNavigationTarget? GetMediaNavigationTarget()
+    {
+        var volumeTarget = ActiveVolumeTarget;
+        var key = !string.IsNullOrEmpty(MediaNavigationTargetKey) ? MediaNavigationTargetKey
+            : !volumeTarget.ExcludeSelected && volumeTarget.Applications.Count == 1 ? volumeTarget.Applications[0] : null;
+        if (key is null) return null;
+        if (key == MediaNavigationTarget.WindowsPhotosKey) return new(key, "Фотографии Windows");
+        var known = KnownApplications.FirstOrDefault(app => app.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+        return new(key, known?.Name ?? (key == FocusedApplicationKey ? FocusedApplicationName : null) ?? key);
+    }
 
     public MixerSettings Normalize()
     {
@@ -94,6 +111,17 @@ public sealed record MixerSettings
                 DuckShortcut = g.DuckShortcut is { IsSafe: true } ? g.DuckShortcut : new()
             }).ToList();
         if (groups.Count == 0) groups.Add(new() { Id = "music" });
+        var cycle = CycleModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
+            ? CycleModifier : ShortcutModifiers.Control;
+        var navigation = MediaNavigationModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
+            ? MediaNavigationModifier : ShortcutModifiers.Alt;
+        if (MediaNavigationEnabled && ApplicationCycling && navigation == cycle)
+            navigation = cycle == ShortcutModifiers.Alt ? ShortcutModifiers.Control : ShortcutModifiers.Alt;
+        var switching = MediaSwitchingModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
+            ? MediaSwitchingModifier : ShortcutModifiers.Shift;
+        if (MediaSwitchingEnabled)
+            switching = new[] { switching, ShortcutModifiers.Shift, ShortcutModifiers.Control, ShortcutModifiers.Alt }
+                .First(modifier => (!ApplicationCycling || modifier != cycle) && (!MediaNavigationEnabled || modifier != navigation));
         return this with
         {
             Groups = groups,
@@ -102,8 +130,10 @@ public sealed record MixerSettings
             PressAction = Enum.IsDefined(PressAction) ? PressAction : KnobPressAction.ToggleMute,
             Overlay = (Overlay ?? new()).Normalize(),
             Knob = Knob is { IsValid: true } ? Knob : new(),
-            CycleModifier = CycleModifier is ShortcutModifiers.Control or ShortcutModifiers.Alt or ShortcutModifiers.Shift
-                ? CycleModifier : ShortcutModifiers.Control,
+            CycleModifier = cycle,
+            MediaNavigationModifier = navigation,
+            MediaSwitchingModifier = switching,
+            MediaNavigationTargetKey = MediaNavigationTargetKey ?? "",
             TargetMode = Enum.IsDefined(TargetMode) ? TargetMode : VolumeTargetMode.Group,
             KnownApplications = (KnownApplications ?? []).Where(a => a is not null && !string.IsNullOrWhiteSpace(a.Key))
                 .DistinctBy(a => a.Key, StringComparer.OrdinalIgnoreCase).ToList(),
